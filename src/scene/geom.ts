@@ -209,10 +209,13 @@ export function rotX(a: number): THREE.Matrix4 {
   return new THREE.Matrix4().makeRotationX(a);
 }
 
+/** 結合のときに残す頂点属性（位置・法線・uv と、錆・汚れ用の 3 つ）。 */
+const KEPT_ATTRIBUTES = new Set(['position', 'normal', 'uv', 'aPart', 'aHalf', 'aRise']);
+
 function normalize(geom: THREE.BufferGeometry): THREE.BufferGeometry {
   const g = geom.index ? geom.toNonIndexed() : geom.clone();
   for (const name of Object.keys(g.attributes)) {
-    if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
+    if (!KEPT_ATTRIBUTES.has(name)) g.deleteAttribute(name);
   }
   g.clearGroups();
   return g;
@@ -224,12 +227,50 @@ export function merge(geoms: readonly THREE.BufferGeometry[]): THREE.BufferGeome
   return merged;
 }
 
+/**
+ * 錆・汚れを部品の縁と下側に寄せるための頂点属性を付ける（materials.ts の weather が読む）。
+ *   aPart  部品 1 つ（Builder.add の 1 回ぶん）の、置く前の外接直方体の中での位置（各軸 −1〜1）
+ *   aHalf  その外接直方体の半分の大きさ [mm]
+ *   aRise  置いたあとの、部品の下端からの高さ [mm]
+ * 面の上では線形に補間されるので、画素ごとに「いちばん近い縁までの距離」と「下端からの高さ」が分かる。
+ */
+export function addWeatherAttributes(g: THREE.BufferGeometry, matrix?: THREE.Matrix4): void {
+  const pos = g.getAttribute('position');
+  g.computeBoundingBox();
+  const box = g.boundingBox!;
+  const c = box.getCenter(new THREE.Vector3());
+  const h = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+  const n = pos.count;
+  const part = new Float32Array(n * 3);
+  const half = new Float32Array(n * 3);
+  const rise = new Float32Array(n);
+  const v = new THREE.Vector3();
+  let minY = Infinity;
+  for (let i = 0; i < n; i += 1) {
+    v.fromBufferAttribute(pos, i);
+    part[i * 3] = (v.x - c.x) / Math.max(h.x, 1e-3);
+    part[i * 3 + 1] = (v.y - c.y) / Math.max(h.y, 1e-3);
+    part[i * 3 + 2] = (v.z - c.z) / Math.max(h.z, 1e-3);
+    half[i * 3] = h.x;
+    half[i * 3 + 1] = h.y;
+    half[i * 3 + 2] = h.z;
+    if (matrix) v.applyMatrix4(matrix);
+    rise[i] = v.y;
+    minY = Math.min(minY, v.y);
+  }
+  for (let i = 0; i < n; i += 1) rise[i] = (rise[i] as number) - minY;
+  g.setAttribute('aPart', new THREE.BufferAttribute(part, 3));
+  g.setAttribute('aHalf', new THREE.BufferAttribute(half, 3));
+  g.setAttribute('aRise', new THREE.BufferAttribute(rise, 1));
+}
+
 /** 材質ごとに形状を集めて、材質 1 つにつきメッシュ 1 つにまとめる。 */
 export class Builder {
   private readonly parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
 
   add(material: THREE.Material, geometry: THREE.BufferGeometry, matrix?: THREE.Matrix4): this {
     const g = normalize(geometry);
+    addWeatherAttributes(g, matrix);
     if (matrix) g.applyMatrix4(matrix);
     const list = this.parts.get(material);
     if (list) list.push(g);

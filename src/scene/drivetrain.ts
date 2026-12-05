@@ -166,8 +166,8 @@ export function addConduits(b: Builder, m: Materials, layout: MachineLayout): vo
 /** フランジ形のカップリング。原点が合わせ面。軸と一緒に回す。 */
 export function buildCoupling(m: Materials): THREE.Group {
   const b = new Builder();
-  b.add(m.motor, latheX([[-48, DIM.shaftRadius], [-48, 40], [-20, 42], [-20, 66], [-1, 66], [-1, DIM.shaftRadius]], 40));
-  b.add(m.motor, latheX([[1, DIM.shaftRadius], [1, 66], [20, 66], [20, 42], [48, 40], [48, DIM.shaftRadius]], 40));
+  b.add(m.coupling, latheX([[-48, DIM.shaftRadius], [-48, 40], [-20, 42], [-20, 66], [-1, 66], [-1, DIM.shaftRadius]], 40));
+  b.add(m.coupling, latheX([[1, DIM.shaftRadius], [1, 66], [20, 66], [20, 42], [48, 40], [48, DIM.shaftRadius]], 40));
   for (let i = 0; i < 4; i += 1) {
     const r = rotX((i / 4) * TAU + 0.3);
     b.add(m.steel, cylX(5, -30, 30, 10), new THREE.Matrix4().multiplyMatrices(r, xf(0, 54, 0)));

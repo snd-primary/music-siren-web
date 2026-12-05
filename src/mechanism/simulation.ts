@@ -1,6 +1,7 @@
 // 機械全体の時間発展。音響側（AudioWorklet）と 3D 側はこの状態だけを読む。
 //
-//   state = { 駆動系（モーター回転数）, 各軸の回転位相, 各開閉カバーの角度と窓孔の重なり, 各空気室の圧の山 }
+//   state = { 駆動系（モーター回転数）, 各軸の回転位相, 各開閉カバーの角度と窓孔の重なり, 各空気室の圧の山,
+//             電磁ブレーキのシューの押し付け }
 //   input = { 通電, ブレーキ, 各サイレンのマグネット通電（鍵盤／音曲カム） }
 //
 // 開閉カバー（docs/adr/0008-cover-bounce.md）：
@@ -18,6 +19,7 @@
 // v1 の「残圧による余韻」（閉じたあとに空気だめの圧が抜けるまで鳴る）は入れない。羽根車がサイレンごとに
 //   回り続けるので、閉じると圧は抜けずにたまる。伊賀の映像にも閉じたあとの余韻は無い（0014）。
 
+import { DEFAULT_BRAKE_PARAMS, stepBrakeShoe, type BrakeParams } from './brake';
 import { DEFAULT_DRIVE_PARAMS, INITIAL_DRIVE_STATE, steadyStateRps, stepDrive, type DriveParams, type DriveState } from './drive';
 import type { Machine } from './machine';
 import { ratioToNumber } from './ratio';
@@ -70,9 +72,11 @@ export const DEFAULT_COVER_PARAMS: CoverParams = {
 export interface MachineParams {
   readonly drive: DriveParams;
   readonly cover: CoverParams;
+  /** 電磁ブレーキのシューの動く速さ。省略時は DEFAULT_BRAKE_PARAMS。 */
+  readonly brake?: BrakeParams;
 }
 
-export const DEFAULT_MACHINE_PARAMS: MachineParams = { drive: DEFAULT_DRIVE_PARAMS, cover: DEFAULT_COVER_PARAMS };
+export const DEFAULT_MACHINE_PARAMS: MachineParams = { drive: DEFAULT_DRIVE_PARAMS, cover: DEFAULT_COVER_PARAMS, brake: DEFAULT_BRAKE_PARAMS };
 
 export interface MachineState {
   readonly drive: DriveState;
@@ -90,6 +94,11 @@ export interface MachineState {
   readonly coverPulled: readonly boolean[];
   /** 各カバーが最後に開き始めてからの時間 [s]。 */
   readonly sinceOpen: readonly number[];
+  /**
+   * 電磁ブレーキのシューの押し付け（0 = ゆるんでいる、1 = ドラムに当たっている）。電源断で当たり、通電でゆるむ
+   * （mechanism/brake.ts）。動きだけを表し、トルクは MachineInput.brake で決まる。
+   */
+  readonly brakeShoe: number;
 }
 
 export interface MachineInput {
@@ -109,6 +118,7 @@ export function initialMachineState(machine: Machine, params: MachineParams = DE
     surges: machine.sirens.map(() => params.cover.surge),
     coverPulled: machine.sirens.map(() => false),
     sinceOpen: machine.sirens.map(() => Infinity),
+    brakeShoe: 1,
   };
 }
 
@@ -214,7 +224,9 @@ export function stepMachine(
     return turns - Math.floor(turns);
   });
 
-  return { drive, shaftTurns, coverAngles, coverVelocities, covers, surges, coverPulled, sinceOpen };
+  const brakeShoe = stepBrakeShoe(state.brakeShoe, input.power, params.brake ?? DEFAULT_BRAKE_PARAMS, dt);
+
+  return { drive, shaftTurns, coverAngles, coverVelocities, covers, surges, coverPulled, sinceOpen, brakeShoe };
 }
 
 // --- デバッグ用 ---

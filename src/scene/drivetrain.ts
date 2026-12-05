@@ -4,6 +4,7 @@
 // 並びは説明書の第1図、形と色は伊賀機の映像（フィン付きの電動機、幅の狭い鋳物の歯車箱、錆色の軸受台、
 // 軸受の横に立つ箱形のマグネットカバー、足つきの低いベース）。YAMAHA のロゴ・銘板は作らない。
 import * as THREE from 'three';
+import { DEFAULT_BRAKE_GEOMETRY, brakeLinkLength, brakePose, type BrakeGeometry } from '../mechanism/brake';
 import { Builder, arcBox, boxAt, cylX, cylY, gearGeometry, hexHead, latheX, rotX, springGeometry, xf } from './geom';
 import { gearTrain, type GearTrain } from './geartrain';
 import { DIM } from './layout';
@@ -183,33 +184,123 @@ export function addMotor(b: Builder, m: Materials, mx: number): void {
   b.add(m.steel, cylY(7, AXIS_Y + radius, AXIS_Y + radius + 18, 10), xf(mx, 0, 0));
 }
 
-/** 電磁制動装置の中身（ドラム・シュー・腕・調整桿・マグネット）。カバーは別（addBrakeCover）。 */
-export function addBrake(b: Builder, m: Materials, bx: number): void {
+export interface BrakeParts {
+  /** 腕（シューつき）。−z 側と +z 側。原点は下の支点。 */
+  readonly arms: readonly [THREE.Object3D, THREE.Object3D];
+  /** 調整桿（−z 側の腕に止めてあり、一緒に動く）。 */
+  readonly rod: THREE.Object3D;
+  /** 調整桿の +z 側の端で、腕を押すスプリング。 */
+  readonly spring: THREE.Object3D;
+  /** アマチュア（上の横桿）。 */
+  readonly armature: THREE.Object3D;
+  /** 腕の上端とアマチュアをつなぐリンク。−z 側と +z 側。原点は下のピン。 */
+  readonly links: readonly [THREE.Object3D, THREE.Object3D];
+  readonly geometry: BrakeGeometry;
+  /** 支点の位置。 */
+  readonly pivotY: number;
+  readonly armZ: number;
+}
+
+/**
+ * 電磁制動装置の中身（ドラム・シュー・腕・調整桿・スプリング・マグネット）。カバーは別（addBrakeCover）。
+ * 動かない部品は b に足し、動く部品は BrakeParts で返す（poseBrake で姿勢を決める）。
+ * 仕組みは仮定（mechanism/brake.ts、docs/adr/0020-brake-motion.md）。
+ */
+export function buildBrake(b: Builder, m: Materials, bx: number, g: BrakeGeometry = DEFAULT_BRAKE_GEOMETRY): BrakeParts {
   const { drumRadius: r, drumWidth: w } = DIM.brake;
   const at = xf(bx, AXIS_Y, 0);
   b.add(m.iron, latheX([[-w / 2, DIM.shaftRadius], [-w / 2, r], [w / 2, r], [w / 2, r - 14], [-w / 2 + 14, r - 14], [-w / 2 + 14, 46], [w / 2 - 6, 46], [w / 2 - 6, DIM.shaftRadius]], 56), at);
-  const armTop = AXIS_Y + r + 62;
-  for (const s of [-1, 1]) {
+  const pivotY = AXIS_Y - g.shoeHeight;
+  const armZ = r + 36;
+  const half = 11; // 腕の厚みの半分
+
+  // 腕（下の支点から上のピンまで）とシュー。腕の座標は支点が原点。
+  const buildArm = (s: 1 | -1): THREE.Object3D => {
+    const a = new Builder();
     const c = (s * Math.PI) / 2;
-    // シュー（ライニングと受け）
-    b.add(m.lining, arcBox(r + 1, r + 9, -w / 2 + 6, w / 2 - 6, c - 0.85, c + 0.85), at);
-    b.add(m.cast, arcBox(r + 9, r + 22, -w / 2 + 6, w / 2 - 6, c - 0.85, c + 0.85), at);
-    // 腕（下の支点から上の調整桿まで）
-    const z = s * (r + 36);
-    b.add(m.cast, boxAt(bx - 16, bx + 16, TOP + 30, armTop + 14, z - 11, z + 11));
-    b.add(m.cast, boxAt(bx - 20, bx + 20, AXIS_Y - 22, AXIS_Y + 22, s * (r + 20), z));
-    b.add(m.cast, boxAt(bx - 34, bx + 34, TOP, TOP + 46, z - 24, z + 24));
-    b.add(m.steel, cylX(8, bx - 26, bx + 26, 14), xf(0, TOP + 34, z));
-    b.add(m.steel, hexHead(22, 12), xf(bx, armTop, z + s * 11, (s * Math.PI) / 2, 0, 0));
+    const toDrum = xf(0, g.shoeHeight, -s * armZ);
+    a.add(m.lining, arcBox(r + 1, r + 9, -w / 2 + 6, w / 2 - 6, c - 0.85, c + 0.85), toDrum);
+    a.add(m.cast, arcBox(r + 9, r + 22, -w / 2 + 6, w / 2 - 6, c - 0.85, c + 0.85), toDrum);
+    a.add(m.cast, boxAt(-16, 16, -4, g.linkPinHeight + 10, -half, half));
+    a.add(m.cast, boxAt(-20, 20, g.shoeHeight - 22, g.shoeHeight + 22, -s * 16, 0));
+    a.add(m.cast, cylX(15, -16, 16, 16));
+    const arm = a.build();
+    arm.position.set(bx, pivotY, s * armZ);
+    return arm;
+  };
+  // 支点の受けとピン
+  for (const s of [-1, 1]) {
+    const z = s * armZ;
+    b.add(m.cast, boxAt(bx - 34, bx + 34, TOP, TOP + 12, z - 24, z + 24));
+    for (const sx of [-1, 1]) b.add(m.cast, boxAt(bx + sx * 18, bx + sx * 30, TOP, pivotY + 14, z - 20, z + 20));
+    b.add(m.steel, cylX(8, bx - 32, bx + 32, 14), xf(0, pivotY, z));
   }
-  // ターン・バックの調整桿とスプリング
-  b.add(m.steel, cylX(7, -(r + 70), r + 70, 12), xf(bx, armTop, 0, 0, Math.PI / 2, 0));
-  b.add(m.steel, cylX(13, -22, 22, 6), xf(bx, armTop, 0, 0, Math.PI / 2, 0));
-  b.add(m.spring, springGeometry(90, 13, 8, 2), xf(bx, armTop, r + 20, Math.PI / 2, 0, 0));
-  // マグネット（腕を開いてブレーキをゆるめる）
-  b.add(m.core, boxAt(bx - 30, bx + 30, armTop + 16, armTop + 62, -42, 42));
-  b.add(m.coil, cylY(30, armTop + 22, armTop + 56, 24), xf(bx, 0, 0));
-  b.add(m.iron, boxAt(bx - 34, bx + 34, armTop + 62, armTop + 68, -(r + 50), r + 50));
+
+  // ターン・バックの調整桿。−z 側の腕にナットで止まり、+z 側の腕は桿の上を滑って、端のスプリングに押される。
+  const rodB = new Builder();
+  const zEnd = armZ + half + g.springLength;
+  const alongZ = (x0: number, x1: number): THREE.Matrix4 => xf(0, 0, (x0 + x1) / 2, 0, -Math.PI / 2, 0);
+  rodB.add(m.steel, cylX(7, -(armZ + half + 26) / 2 - (zEnd + 20) / 2, (armZ + half + 26) / 2 + (zEnd + 20) / 2, 12), alongZ(-(armZ + half + 26), zEnd + 20));
+  rodB.add(m.steel, cylX(13, -22, 22, 6), alongZ(0, 0));
+  rodB.add(m.steel, hexHead(22, 12), xf(0, 0, -(armZ + half), -Math.PI / 2, 0, 0));
+  rodB.add(m.steel, cylX(16, -2, 2, 20), alongZ(zEnd + 2, zEnd + 2));
+  rodB.add(m.steel, hexHead(22, 12), xf(0, 0, zEnd + 4, Math.PI / 2, 0, 0));
+  const rod = rodB.build();
+  rod.position.set(bx, pivotY + g.rodHeight, 0);
+  const spring = new THREE.Mesh(springGeometry(g.springLength, 13, 7, 2.2), m.spring);
+  spring.castShadow = true;
+  spring.rotation.x = Math.PI / 2;
+  spring.position.z = zEnd;
+  rod.add(spring);
+
+  // マグネット（アマチュアを引き下げて、腕を開く）。鉄心の上面は、吸い着いたアマチュアの下面から seatGap だけ下。
+  const seated = brakePose(g, 0);
+  const barHalf = 5;
+  const top = pivotY + seated.armatureY - barHalf - g.seatGap;
+  b.add(m.core, boxAt(bx - 30, bx + 30, top - 36, top, -42, 42));
+  b.add(m.coil, cylY(30, top - 31, top - 5, 24), xf(bx, 0, 0));
+  // マグネットの棚と柱（カバーの中、ドラムの電動機側）
+  b.add(m.iron, boxAt(bx - 30, bx + 64, top - 42, top - 36, -42, 42));
+  for (const s of [-1, 1]) b.add(m.iron, boxAt(bx + 52, bx + 64, TOP, top - 42, s * 28, s * 42));
+
+  // アマチュア（上の横桿）。原点はピンの高さ。
+  const reachZ = armZ - g.linkReach;
+  const arB = new Builder();
+  arB.add(m.core, boxAt(-34, 34, -barHalf, barHalf, -(reachZ + 14), reachZ + 14));
+  const armature = arB.build();
+  armature.position.x = bx;
+
+  // リンク（腕をはさむ 2 枚の板）。原点は下のピンで、+y へ伸びる。
+  const L = brakeLinkLength(g);
+  const buildLink = (): THREE.Object3D => {
+    const l = new Builder();
+    for (const sx of [-1, 1]) l.add(m.iron, boxAt(sx * 18, sx * 23, -9, L + 9, -7, 7));
+    l.add(m.steel, cylX(4.5, -26, 26, 12));
+    l.add(m.steel, cylX(4.5, -26, 26, 12), xf(0, L, 0));
+    const link = l.build();
+    link.position.x = bx;
+    return link;
+  };
+
+  const parts: BrakeParts = { arms: [buildArm(-1), buildArm(1)], rod, spring, armature, links: [buildLink(), buildLink()], geometry: g, pivotY, armZ };
+  poseBrake(parts, 1);
+  return parts;
+}
+
+/** シューの押し付け（0 = ゆるんでいる、1 = 当たっている）から、腕・調整桿・スプリング・アマチュア・リンクの姿勢を決める。 */
+export function poseBrake(p: BrakeParts, engage: number): void {
+  const pose = brakePose(p.geometry, engage);
+  p.armature.position.y = p.pivotY + pose.armatureY;
+  p.rod.position.z = -pose.rodSpread;
+  p.spring.scale.y = pose.springLength / p.geometry.springLength;
+  ([-1, 1] as const).forEach((s, i) => {
+    // x 軸まわりの正の回転は、上端を +z へ動かす
+    p.arms[i]!.rotation.x = s * pose.armAngle;
+    const link = p.links[i]!;
+    link.position.y = p.pivotY + pose.linkPin.y;
+    link.position.z = s * (p.armZ + pose.linkPin.z);
+    link.rotation.x = -s * pose.linkAngle;
+  });
 }
 
 export function addBrakeCover(b: Builder, m: Materials, bx: number): void {

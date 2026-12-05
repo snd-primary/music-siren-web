@@ -16,6 +16,7 @@ import {
   addBearingUnit,
   buildBrake,
   addBrakeCover,
+  addConduits,
   addGearCaseCover,
   addMagnetBox,
   addMotor,
@@ -262,6 +263,9 @@ export class SirenScene {
       addBearingUnit(fixed, m, pair.x);
       addMagnetBox(housings, m, pair.x);
     }
+
+    // 電線管（機械の裏の床）
+    addConduits(fixed, m, layout);
 
     // サイレン本体。吸気側（+x）が facing の向きになるように鏡映する。
     for (const placement of layout.sirens) {

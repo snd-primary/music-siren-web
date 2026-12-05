@@ -176,6 +176,29 @@ export function springGeometry(length: number, radius: number, turns: number, wi
   return new THREE.TubeGeometry(new Helix(), turns * 16, wire, 6);
 }
 
+/**
+ * 折れ線に沿った管。角は半径 bend の曲げでつなぐ（まっすぐな区間は円柱、角は 2 次ベジエの管）。
+ */
+export function pipeGeometry(points: readonly (readonly [number, number, number])[], radius: number, bend = radius * 2.5): THREE.BufferGeometry {
+  const P = points.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
+  const parts: THREE.BufferGeometry[] = [];
+  const straight = (a: THREE.Vector3, b: THREE.Vector3): void => {
+    if (a.distanceTo(b) > 1e-6) parts.push(new THREE.TubeGeometry(new THREE.LineCurve3(a, b), 1, radius, 12));
+  };
+  let prev = P[0]!;
+  for (let i = 1; i + 1 < P.length; i += 1) {
+    const c = P[i]!;
+    const next = P[i + 1]!;
+    const a = c.clone().add(prev.clone().sub(c).setLength(Math.min(bend, prev.distanceTo(c) / 2)));
+    const b = c.clone().add(next.clone().sub(c).setLength(Math.min(bend, next.distanceTo(c) / 2)));
+    straight(prev, a);
+    parts.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, c, b), 8, radius, 12));
+    prev = b;
+  }
+  straight(prev, P[P.length - 1]!);
+  return merge(parts);
+}
+
 /** 位置・回転の行列。 */
 export function xf(x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): THREE.Matrix4 {
   return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));

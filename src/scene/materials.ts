@@ -204,6 +204,8 @@ export interface Materials {
   readonly plate: THREE.MeshStandardMaterial;
   readonly bakelite: THREE.MeshStandardMaterial;
   readonly drum: THREE.MeshStandardMaterial;
+  /** 電線管とプルボックス（亜鉛めっきの鋼管）。 */
+  readonly conduit: THREE.MeshStandardMaterial;
   /** 「カバーを透かす」で半透明にする材質（サイレン本体の殻）。 */
   readonly shells: readonly THREE.MeshStandardMaterial[];
   /** 断面表示で切る材質（サイレン本体・軸受・箱。レバーやマグネット、軸、歯車は切らずに残す）。 */
@@ -307,8 +309,9 @@ export function createMaterials(): Materials {
   const plate = plain(0x7d8580, 0.6, 0.3);
   const bakelite = plain(0x3a2a22, 0.5, 0);
   const drum = plain(0x8f8b84, 0.4, 0.7);
+  const conduit = plain(0x8f9692, 0.55, 0.55);
 
   const shells = [paint, bare, shroud];
   const sectioned = [paint, bare, shroud, impeller, hub, cast, box, gearCase, motor];
-  return { paint, bare, shroud, impeller, hub, steel, iron, cast, base, box, gearCase, motor, coil, core, brass, spring, gear, lining, floor, louver, wood, plate, bakelite, drum, shells, sectioned };
+  return { paint, bare, shroud, impeller, hub, steel, iron, cast, base, box, gearCase, motor, coil, core, brass, spring, gear, lining, floor, louver, wood, plate, bakelite, drum, conduit, shells, sectioned };
 }

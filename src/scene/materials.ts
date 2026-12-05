@@ -199,6 +199,11 @@ export interface Materials {
   readonly lining: THREE.MeshStandardMaterial;
   readonly floor: THREE.MeshStandardMaterial;
   readonly louver: THREE.MeshStandardMaterial;
+  /** 音曲カム装置：取付板（木）、プレート（塗装した鋼板）、絶縁の台（ベークライト）、カムドラム。 */
+  readonly wood: THREE.MeshStandardMaterial;
+  readonly plate: THREE.MeshStandardMaterial;
+  readonly bakelite: THREE.MeshStandardMaterial;
+  readonly drum: THREE.MeshStandardMaterial;
   /** 「カバーを透かす」で半透明にする材質（サイレン本体の殻）。 */
   readonly shells: readonly THREE.MeshStandardMaterial[];
   /** 断面表示で切る材質（サイレン本体・軸受・箱。レバーやマグネット、軸、歯車は切らずに残す）。 */
@@ -298,8 +303,12 @@ export function createMaterials(): Materials {
   const spring = plain(0x8a8a8c, 0.45, 0.6);
   const gear = plain(0x9a958c, 0.45, 0.65);
   const lining = plain(0x2e2a26, 0.95, 0);
+  const wood = plain(0x8c6b45, 0.85, 0);
+  const plate = plain(0x7d8580, 0.6, 0.3);
+  const bakelite = plain(0x3a2a22, 0.5, 0);
+  const drum = plain(0x8f8b84, 0.4, 0.7);
 
   const shells = [paint, bare, shroud];
   const sectioned = [paint, bare, shroud, impeller, hub, cast, box, gearCase, motor];
-  return { paint, bare, shroud, impeller, hub, steel, iron, cast, base, box, gearCase, motor, coil, core, brass, spring, gear, lining, floor, louver, shells, sectioned };
+  return { paint, bare, shroud, impeller, hub, steel, iron, cast, base, box, gearCase, motor, coil, core, brass, spring, gear, lining, floor, louver, wood, plate, bakelite, drum, shells, sectioned };
 }

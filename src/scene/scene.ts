@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import type { CamDrum } from '../mechanism/cam-drum';
 import type { Machine } from '../mechanism/machine';
 import { ratioToNumber } from '../mechanism/ratio';
 import type { MachineState } from '../mechanism/simulation';
@@ -26,6 +27,7 @@ import {
   type BrakeParts,
   type GearCaseParts,
 } from './drivetrain';
+import { CAM_DIM, buildCamDevice, poseCamDevice, type CamDeviceParts } from './camdevice';
 import { Builder, cylX } from './geom';
 import { unwrapInputTurns } from './geartrain';
 import { DIM, layoutMachine } from './layout';
@@ -61,6 +63,12 @@ function gcd(a: number, b: number): number {
   return b === 0 ? Math.abs(a) : gcd(b, a % b);
 }
 
+/**
+ * 音曲カム装置を置く位置（mm）。実物は制御盤の中にある。見えるように、機械の左端の先（既定の視点では奥）の
+ * 少し手前に板を立てて置く。x は機械の左端からの距離。
+ */
+const CAM_PLACE = { beyondLeftEnd: 480, y: 780, z: -600 } as const;
+
 const smoothstep = (lo: number, hi: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - lo) / (hi - lo)));
   return t * t * (3 - 2 * t);
@@ -80,6 +88,11 @@ export class SirenScene {
   private rotors: Rotor[] = [];
   private gearSets: GearSet[] = [];
   private brake: BrakeParts | null = null;
+  private camGroup = new THREE.Group();
+  private cam: CamDeviceParts | null = null;
+  /** 音曲カム装置の x（mm）。機種の長さで変わる。 */
+  private camX = -2400;
+  private machineView: { position: THREE.Vector3; target: THREE.Vector3 } | null = null;
   private shaftRatios: number[] = [];
   private housings: THREE.Object3D | null = null;
   private building: THREE.Object3D | null = null;
@@ -292,6 +305,51 @@ export class SirenScene {
     const focus = right.at(-1)?.x ?? 0;
     this.controls.target.set(focus * MM * 0.55, AXIS_Y * MM * 0.9, 0);
     this.camera.position.set(focus * MM + 1.15, AXIS_Y * MM + 0.55, -1.75);
+    this.machineView = { position: this.camera.position.clone(), target: this.controls.target.clone() };
+    this.camX = -half - layout.leftLength - CAM_PLACE.beyondLeftEnd;
+    this.placeCam();
+  }
+
+  /**
+   * 音曲カム装置を作り直す（曲か機種が変わったとき）。cam が null なら、山の無いカムを sirenCount 枚並べる。
+   */
+  setCam(cam: CamDrum | null, sirenCount: number): void {
+    this.scene.remove(this.camGroup);
+    this.camGroup.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.geometry.dispose();
+    });
+    this.cam = buildCamDevice(this.materials, cam, sirenCount, CAM_PLACE.y);
+    const g = new THREE.Group();
+    g.scale.setScalar(MM);
+    // 装置の手前（+z）を、既定の視点の側（−z）へ向ける
+    this.cam.group.rotation.y = Math.PI;
+    g.add(this.cam.group);
+    this.camGroup = g;
+    this.scene.add(g);
+    this.placeCam();
+  }
+
+  private placeCam(): void {
+    this.cam?.group.position.set(this.camX, CAM_PLACE.y, CAM_PLACE.z);
+  }
+
+  /** カムドラムの回転位置（0〜1）を反映する。dt は前のコマからの時間 [s]。 */
+  updateCam(turns: number, dt: number): void {
+    if (this.cam) poseCamDevice(this.cam, turns, dt);
+  }
+
+  /** 視点を音曲カム装置の正面に寄せる。 */
+  viewCam(): void {
+    const y = (CAM_PLACE.y + CAM_DIM.axis.y * 0.3) * MM;
+    this.setCamera([this.camX * MM + 0.1, y + 0.1, CAM_PLACE.z * MM - 0.5], [this.camX * MM, y, CAM_PLACE.z * MM]);
+  }
+
+  /** 視点を機械の全体（既定の位置）に戻す。 */
+  viewMachine(): void {
+    if (!this.machineView) return;
+    this.camera.position.copy(this.machineView.position);
+    this.controls.target.copy(this.machineView.target);
+    this.controls.update();
   }
 
   update(state: MachineState): void {

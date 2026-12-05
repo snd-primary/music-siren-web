@@ -18,6 +18,7 @@ import {
 import { PRESETS } from './presets';
 import { SONGS } from './songs';
 import { compileSong, missingDegrees, type CamProgram } from './mechanism/cam';
+import { camDrum, camDrumTurns, type CamDrum } from './mechanism/cam-drum';
 import { AUTO_IDLE, DEFAULT_AUTO_PARAMS, skipLeadIn, startAuto, stepAutoplay, stopAuto, type AutoState } from './mechanism/autoplay';
 import { SirenScene } from './scene/scene';
 import { createTuningPanel, type Tuning } from './ui/tuning';
@@ -96,6 +97,8 @@ let input: MachineInput = { power: false, brake: false, keys: machine.sirens.map
 let engine: AudioEngine | null = null;
 let autoState: AutoState = AUTO_IDLE;
 let program: CamProgram | null = null;
+/** 曲を当てはめたカムドラム（3D の音曲カム装置が読む）。 */
+let drum: CamDrum | null = null;
 /** 鍵盤の操作（HAND でも AUT 中でも効く）。 */
 let manualKeys: boolean[] = [];
 const view = new SirenScene(viewCanvas);
@@ -194,6 +197,8 @@ function rebuildProgram(): void {
   if (!song) return;
   const missing = missingDegrees(song, machine);
   program = missing.length === 0 ? compileSong(song, machine) : null;
+  drum = program ? camDrum(program, machine, DEFAULT_AUTO_PARAMS) : null;
+  view.setCam(drum, machine.sirens.length);
   autoButton.disabled = program === null;
   autoButton.title = missing.length ? `この機種にない音: ${missing.join(' ')}` : '';
 }
@@ -290,6 +295,7 @@ function frame(now: number): void {
   if (autoState.phase === 'idle' && state.drive.rps === 0 && input.brake) input = { ...input, brake: false };
   engine?.update(state);
   view.update(state);
+  view.updateCam(drum ? camDrumTurns(autoState, drum, DEFAULT_AUTO_PARAMS) : 0, dt);
   view.render();
   updateReadout();
   requestAnimationFrame(frame);
@@ -335,6 +341,9 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('blur', () => {
   for (const i of keyOrder) setKey(i, false);
 });
+
+$<HTMLButtonElement>('#view-cam').addEventListener('click', () => view.viewCam());
+$<HTMLButtonElement>('#view-machine').addEventListener('click', () => view.viewMachine());
 
 const applyViewOptions = () =>
   view.setOptions({

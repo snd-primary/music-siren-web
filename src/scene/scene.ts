@@ -44,6 +44,8 @@ export interface SceneOptions {
   readonly seeThrough: boolean;
   /** マグネットカバー・ブレーキカバー・歯車箱を外す。 */
   readonly hideHousings: boolean;
+  /** 錆・汚れを部品の縁と下側に寄せる。 */
+  readonly weathering: boolean;
   /** 軸を通る縦の面で切って、手前（マグネットの反対側）の半分を取り除く（第2図のような断面）。 */
   readonly section: boolean;
 }
@@ -97,7 +99,7 @@ export class SirenScene {
   private shaftRatios: number[] = [];
   private housings: THREE.Object3D | null = null;
   private building: THREE.Object3D | null = null;
-  private options: SceneOptions = { showBuilding: false, seeThrough: false, hideHousings: false, section: false };
+  private options: SceneOptions = { showBuilding: false, seeThrough: false, hideHousings: false, weathering: true, section: false };
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -155,6 +157,7 @@ export class SirenScene {
     const m = this.materials;
     if (this.building) this.building.visible = options.showBuilding;
     if (this.housings) this.housings.visible = !options.hideHousings;
+    m.weather.value = options.weathering ? 1 : 0;
     for (const mat of m.shells) {
       mat.transparent = options.seeThrough;
       mat.opacity = options.seeThrough ? 0.22 : 1;

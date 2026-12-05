@@ -163,6 +163,116 @@ function textured(o: MatOptions): THREE.MeshStandardMaterial {
   });
 }
 
+/** 錆・汚れの寄せ方（材質ごと）。docs/adr/0023-weathering.md */
+interface Weather {
+  /** 錆の色。 */
+  readonly rust: number;
+  /** 縁の錆の強さ。 */
+  readonly edge: number;
+  /** 部品の下側の錆と汚れの強さ。 */
+  readonly low: number;
+  /** 下を向いた面の暗さ。 */
+  readonly under: number;
+  /** 上を向いた面の埃の強さ。 */
+  readonly dust: number;
+}
+
+const WEATHER_VERTEX_DECL = /* glsl */ `
+attribute vec3 aPart;
+attribute vec3 aHalf;
+attribute float aRise;
+varying vec3 vPart;
+varying vec3 vHalf;
+varying float vRise;
+varying vec3 vWeatherPos;
+varying float vWeatherNy;
+`;
+
+const WEATHER_VERTEX_MAIN = /* glsl */ `
+vPart = aPart;
+vHalf = aHalf;
+vRise = aRise;
+vWeatherPos = (modelMatrix * vec4(transformed, 1.0)).xyz * 1000.0;
+vWeatherNy = normalize(mat3(modelMatrix) * objectNormal).y;
+`;
+
+const WEATHER_FRAGMENT_DECL = /* glsl */ `
+uniform float uWeather;
+uniform vec3 uWeatherRust;
+uniform vec3 uWeatherDust;
+uniform vec4 uWeatherAmount;
+varying vec3 vPart;
+varying vec3 vHalf;
+varying float vRise;
+varying vec3 vWeatherPos;
+varying float vWeatherNy;
+float weatherRust = 0.0;
+float weatherHash(vec3 p) {
+  p = fract(p * 0.3183099 + 0.1);
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float weatherNoise(vec3 x) {
+  vec3 i = floor(x);
+  vec3 f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(weatherHash(i), weatherHash(i + vec3(1, 0, 0)), f.x), mix(weatherHash(i + vec3(0, 1, 0)), weatherHash(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(weatherHash(i + vec3(0, 0, 1)), weatherHash(i + vec3(1, 0, 1)), f.x), mix(weatherHash(i + vec3(0, 1, 1)), weatherHash(i + vec3(1, 1, 1)), f.x), f.y),
+    f.z);
+}
+`;
+
+// 縁：部品の外接直方体の中で、この面の上でいちばん近い稜までの距離（3 つの距離のうち 2 番目に小さいもの）。
+// 下側：部品の下端からの高さ。縦に長いノイズで、垂れた筋にする。小さな部品（ボルトなど）には掛けない。
+const WEATHER_FRAGMENT_MAIN = /* glsl */ `
+{
+  float ny = gl_FrontFacing ? vWeatherNy : -vWeatherNy;
+  vec3 wd = (1.0 - abs(vPart)) * vHalf;
+  float wmin = min(wd.x, min(wd.y, wd.z));
+  float wmax = max(wd.x, max(wd.y, wd.z));
+  float wmid = wd.x + wd.y + wd.z - wmin - wmax;
+  float sizeK = smoothstep(15.0, 40.0, max(vHalf.x, max(vHalf.y, vHalf.z)));
+  float n1 = weatherNoise(vWeatherPos * 0.035);
+  float n2 = weatherNoise(vWeatherPos * vec3(0.22, 0.018, 0.22));
+  float n3 = weatherNoise(vWeatherPos * 0.13);
+  float edge = (1.0 - smoothstep(0.0, 3.0 + 16.0 * n1 * n1, wmid)) * sizeK;
+  float low = (1.0 - smoothstep(0.0, 18.0 + 90.0 * n2 * n2, vRise)) * sizeK;
+  float under = smoothstep(0.2, 0.9, -ny);
+  float up = smoothstep(0.75, 1.0, ny);
+  weatherRust = uWeather * clamp(uWeatherAmount.x * edge * (0.35 + 1.0 * n3) + uWeatherAmount.y * low * (0.25 + 0.9 * n3), 0.0, 1.0);
+  float grime = uWeather * clamp(uWeatherAmount.z * under + 0.45 * uWeatherAmount.y * low, 0.0, 1.0);
+  float dust = uWeather * uWeatherAmount.w * up * (0.35 + 0.65 * n1);
+  vec3 wc = diffuseColor.rgb;
+  wc = mix(wc, uWeatherRust * (0.65 + 0.6 * n3), weatherRust);
+  wc *= 1.0 - 0.5 * grime;
+  wc = mix(wc, uWeatherDust, dust);
+  diffuseColor.rgb = wc;
+}
+`;
+
+/**
+ * 材質に、錆・汚れを部品の縁と下側に寄せる処理を足す（シェーダーに差し込む）。
+ * 動かない部品の材質にだけ使う（向きと高さを空間に固定して見るので、回る部品に使うと汚れが流れて見える）。
+ */
+function weather(mat: THREE.MeshStandardMaterial, w: Weather, strength: { value: number }): THREE.MeshStandardMaterial {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWeather = strength;
+    shader.uniforms.uWeatherRust = { value: new THREE.Color(w.rust) };
+    shader.uniforms.uWeatherDust = { value: new THREE.Color(0xb4ad9e) };
+    shader.uniforms.uWeatherAmount = { value: new THREE.Vector4(w.edge, w.low, w.under, w.dust) };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${WEATHER_VERTEX_DECL}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${WEATHER_VERTEX_MAIN}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${WEATHER_FRAGMENT_DECL}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>\n${WEATHER_FRAGMENT_MAIN}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.96, weatherRust);');
+  };
+  mat.customProgramCacheKey = () => 'weather';
+  return mat;
+}
+
 function plain(color: number, roughness: number, metalness: number): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color, roughness, metalness, side: THREE.DoubleSide });
 }
@@ -206,6 +316,10 @@ export interface Materials {
   readonly drum: THREE.MeshStandardMaterial;
   /** 電線管とプルボックス（亜鉛めっきの鋼管）。 */
   readonly conduit: THREE.MeshStandardMaterial;
+  /** カップリング（電動機と同じ塗装。回るので、錆・汚れの寄せは掛けない）。 */
+  readonly coupling: THREE.MeshStandardMaterial;
+  /** 錆・汚れの寄せの強さ（0 で掛けない、1 で既定）。 */
+  readonly weather: { value: number };
   /** 「カバーを透かす」で半透明にする材質（サイレン本体の殻）。 */
   readonly shells: readonly THREE.MeshStandardMaterial[];
   /** 断面表示で切る材質（サイレン本体・軸受・箱。レバーやマグネット、軸、歯車は切らずに残す）。 */
@@ -296,6 +410,15 @@ export function createMaterials(): Materials {
     bumpScale: 0.004,
     repeat: 8,
   });
+  // 錆・汚れを縁と下側に寄せる（動かない部品だけ）。カップリングは回るので、掛ける前の電動機の材質を写して使う。
+  const coupling = motor.clone();
+  const strength = { value: 1 };
+  weather(paint, { rust: 0x6b4630, edge: 0.75, low: 0.3, under: 0.45, dust: 0.25 }, strength);
+  weather(cast, { rust: 0x4e2c1a, edge: 0.6, low: 0.65, under: 0.5, dust: 0.25 }, strength);
+  weather(base, { rust: 0x6e4a2a, edge: 0.7, low: 0.75, under: 0.5, dust: 0.3 }, strength);
+  weather(box, { rust: 0x4a2a18, edge: 0.7, low: 0.6, under: 0.5, dust: 0.2 }, strength);
+  weather(gearCase, { rust: 0x6a4a30, edge: 0.4, low: 0.5, under: 0.5, dust: 0.3 }, strength);
+  weather(motor, { rust: 0x6a4a30, edge: 0.3, low: 0.3, under: 0.5, dust: 0.35 }, strength);
   const louver = plain(0xb9bfc2, 0.5, 0.6);
   const steel = plain(0xa29e96, 0.5, 0.6);
   const iron = plain(0x5e5850, 0.72, 0.3);
@@ -312,6 +435,6 @@ export function createMaterials(): Materials {
   const conduit = plain(0x8f9692, 0.55, 0.55);
 
   const shells = [paint, bare, shroud];
-  const sectioned = [paint, bare, shroud, impeller, hub, cast, box, gearCase, motor];
-  return { paint, bare, shroud, impeller, hub, steel, iron, cast, base, box, gearCase, motor, coil, core, brass, spring, gear, lining, floor, louver, wood, plate, bakelite, drum, conduit, shells, sectioned };
+  const sectioned = [paint, bare, shroud, impeller, hub, cast, box, gearCase, motor, coupling];
+  return { paint, bare, shroud, impeller, hub, steel, iron, cast, base, box, gearCase, motor, coil, core, brass, spring, gear, lining, floor, louver, wood, plate, bakelite, drum, conduit, coupling, weather: strength, shells, sectioned };
 }

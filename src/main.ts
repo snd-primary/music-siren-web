@@ -44,6 +44,7 @@ const viewCanvas = $<HTMLCanvasElement>('#view');
 const buildingCheck = $<HTMLInputElement>('#building');
 const seeThroughCheck = $<HTMLInputElement>('#seethrough');
 const housingsCheck = $<HTMLInputElement>('#housings');
+const weatheringCheck = $<HTMLInputElement>('#weathering');
 const sectionCheck = $<HTMLInputElement>('#section');
 
 /**
@@ -350,9 +351,10 @@ const applyViewOptions = () =>
     showBuilding: buildingCheck.checked,
     seeThrough: seeThroughCheck.checked,
     hideHousings: housingsCheck.checked,
+    weathering: weatheringCheck.checked,
     section: sectionCheck.checked,
   });
-for (const check of [buildingCheck, seeThroughCheck, housingsCheck, sectionCheck]) check.addEventListener('change', applyViewOptions);
+for (const check of [buildingCheck, seeThroughCheck, housingsCheck, weatheringCheck, sectionCheck]) check.addEventListener('change', applyViewOptions);
 window.addEventListener('resize', () => view.resize());
 
 // 開発時だけ、コンソールから視点と鍵盤を動かせるようにする（3D の確認用）。

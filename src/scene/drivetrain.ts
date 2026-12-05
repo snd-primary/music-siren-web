@@ -5,9 +5,10 @@
 // 軸受の横に立つ箱形のマグネットカバー、足つきの低いベース）。YAMAHA のロゴ・銘板は作らない。
 import * as THREE from 'three';
 import { DEFAULT_BRAKE_GEOMETRY, brakeLinkLength, brakePose, type BrakeGeometry } from '../mechanism/brake';
-import { Builder, arcBox, boxAt, cylX, cylY, gearGeometry, hexHead, latheX, rotX, springGeometry, xf } from './geom';
+import { Builder, arcBox, boxAt, cylX, cylY, gearGeometry, hexHead, latheX, pipeGeometry, rotX, springGeometry, xf } from './geom';
 import { gearTrain, type GearTrain } from './geartrain';
-import { DIM } from './layout';
+import { CONDUIT, planConduits } from './conduit';
+import { DIM, type MachineLayout } from './layout';
 import type { Materials } from './materials';
 
 export const AXIS_Y = DIM.baseHeight + DIM.axisHeight;
@@ -112,6 +113,56 @@ export function addMagnetBox(b: Builder, m: Materials, px: number): void {
   }
 }
 
+/**
+ * 電線管（経路は conduit.ts。資料が無く、仮定）。幹線、対ごとのマグネットカバーへの枝、電動機・ブレーキへの枝、
+ * プルボックス、サドル、継手。
+ */
+export function addConduits(b: Builder, m: Materials, layout: MachineLayout): void {
+  const C = CONDUIT;
+  const plan = planConduits(layout);
+  for (const r of plan.routes) {
+    b.add(m.conduit, pipeGeometry(r.points, r.radius));
+    // 箱に入る所（枝の終わり）のロックナット
+    if (r.kind === 'magnet' || r.kind === 'motor' || r.kind === 'brake') {
+      const end = r.points.at(-1)!;
+      const before = r.points.at(-2)!;
+      const d = [end[0] - before[0], end[1] - before[1], end[2] - before[2]].map((v) => Math.sign(v) * 12) as [number, number, number];
+      b.add(m.steel, pipeGeometry([[end[0] - d[0], end[1] - d[1], end[2] - d[2]], end], r.radius * 1.55));
+    }
+    // 床に入る所の座
+    if (r.kind === 'feed') {
+      const end = r.points.at(-1)!;
+      b.add(m.steel, cylY(r.radius * 1.9, 0, 6, 20), xf(end[0], 0, end[2]));
+    }
+  }
+  // プルボックス（ふたを 4 本のねじで止めた箱）
+  const [px, py, pz] = plan.pullBox;
+  const { sx, sy, sz } = C.pullBox;
+  b.add(m.conduit, boxAt(px - sx / 2, px + sx / 2, 0, py * 2, pz - sz / 2, pz + sz / 2));
+  b.add(m.conduit, boxAt(px - sx / 2 - 4, px + sx / 2 + 4, sy, sy + 3, pz - sz / 2 - 4, pz + sz / 2 + 4));
+  for (const dx of [-1, 1]) {
+    for (const dz of [-1, 1]) b.add(m.steel, cylY(4, sy + 3, sy + 6, 10), xf(px + dx * (sx / 2 - 12), 0, pz + dz * (sz / 2 - 12)));
+  }
+  // 幹線のサドル（受けの台と、管を押さえる帯）
+  const y = C.trunkY;
+  const r = C.trunkRadius;
+  for (const x of plan.saddles) {
+    b.add(m.iron, boxAt(x - 14, x + 14, 0, y - r, C.trunkZ - 22, C.trunkZ + 22));
+    b.add(m.steel, arcBox(r, r + 2.5, x - 9, x + 9, -Math.PI / 2, Math.PI / 2), xf(x, y, C.trunkZ));
+    for (const s of [-1, 1]) b.add(m.steel, cylY(3, y - r, y - r + 3, 8), xf(x, 0, C.trunkZ + s * 18));
+  }
+  // 枝が幹線につながる所の継手（T 形の箱）
+  for (const x of plan.tees) b.add(m.conduit, boxAt(x - 26, x + 26, y - r - 4, y + r + 4, C.trunkZ - r - 8, C.trunkZ + r + 6));
+  // 幹線の両端は、端の対への枝へそのまま曲がる（エルボ）
+  for (const route of plan.routes) {
+    if (route.kind !== 'trunk') continue;
+    for (const p of route.points) {
+      const isEnd = plan.routes.some((q) => q.kind === 'magnet' && q.points[0]![0] === p[0]) && !plan.tees.includes(p[0]);
+      if (isEnd) b.add(m.conduit, new THREE.SphereGeometry(r, 16, 12), xf(p[0], p[1], p[2]));
+    }
+  }
+}
+
 /** フランジ形のカップリング。原点が合わせ面。軸と一緒に回す。 */
 export function buildCoupling(m: Materials): THREE.Group {
   const b = new Builder();
@@ -171,13 +222,12 @@ export function addMotor(b: Builder, m: Materials, mx: number): void {
     for (const x of [mx - h + 85, mx + h - 85]) b.add(m.steel, hexHead(24, 14), xf(x, footY + 16, s * 150));
   }
   b.add(m.base, boxAt(mx - h + 40, mx + h - 40, TOP, footY, -185, 185));
-  // 端子箱（+z 側）と電線管
+  // 端子箱（+z 側）。電線管は addConduits
   b.add(m.motor, boxAt(mx - 62, mx + 62, AXIS_Y - 48, AXIS_Y + 58, radius - 6, radius + 62));
   b.add(m.motor, boxAt(mx - 68, mx + 68, AXIS_Y - 54, AXIS_Y + 64, radius + 62, radius + 68));
   for (const sx of [-1, 1]) {
     for (const sy of [-1, 1]) b.add(m.steel, cylX(4, 0, 3, 10), xf(mx + sx * 58, AXIS_Y + 5 + sy * 50, radius + 68, 0, -Math.PI / 2, 0));
   }
-  b.add(m.iron, cylY(14, TOP, AXIS_Y - 48, 16), xf(mx, 0, radius + 30));
   // 吊りボルト
   const eye = new THREE.TorusGeometry(15, 4.5, 8, 24);
   b.add(m.steel, eye, xf(mx, AXIS_Y + radius + 32, 0, 0, Math.PI / 2, 0));

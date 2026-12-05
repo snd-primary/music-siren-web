@@ -4,6 +4,7 @@ import type { Machine } from '../mechanism/machine';
 import { ratioToNumber } from '../mechanism/ratio';
 import type { MachineState } from '../mechanism/simulation';
 import type { ProcessorMessage } from './siren-processor';
+import type { DistanceParams } from './distance';
 import { DEFAULT_SYNTH, type SynthParams } from './synth';
 
 export class AudioEngine {
@@ -46,6 +47,12 @@ export class AudioEngine {
   setSynthParams(params: SynthParams): void {
     this.synthParams = params;
     const msg: ProcessorMessage = { type: 'params', params };
+    this.node.port.postMessage(msg);
+  }
+
+  /** 聴く位置までの距離のパラメータを差し替える（鳴らしながら変えられる）。 */
+  setDistanceParams(params: DistanceParams): void {
+    const msg: ProcessorMessage = { type: 'distance', params };
     this.node.port.postMessage(msg);
   }
 

@@ -28,4 +28,5 @@
 - `wrangler.jsonc` を追加した。Cloudflare のダッシュボードでリポジトリを接続する（手作業、1 回だけ）。
 - GitHub Actions の CI（typecheck・test・build・audit）はそのまま残す。Workers Builds は CI の結果を待たないので、`main` に入れる前に `pnpm check` を通す。
 - 公開されるのは `dist/` だけ。説明書の PDF・録音・映像（`.gitignore` 済み）はビルドに入らない。画面には「非公式で、ヤマハとは無関係」の表記がある。
+- `main` 以外のブランチ（PR）では、Workers Builds は `npx wrangler preview` を走らせる。`wrangler.jsonc` に `previews` ブロックが無いと「missing a `previews` block」で失敗するので、空の `"previews": {}` を入れた（2026-12-06 追記。PR #11〜#15 のビルドが落ちて分かった）。
 - 手元から試すときは `pnpm build && pnpm dlx wrangler deploy --dry-run`。

@@ -1,18 +1,21 @@
-// 音の調整パネル。合成（audio/synth.ts）と開閉カバー（mechanism/simulation.ts）のパラメータを、
+// 音の調整パネル。聴く距離（audio/distance.ts）と合成（audio/synth.ts）と開閉カバー（mechanism/simulation.ts）のパラメータを、
 // 鳴らしながらスライダーで動かす。値はブラウザに保存し、既定値との差分を JSON で書き出せる
 // （聴いて決めた値を ADR とコードの既定値に戻すため）。
+import { DEFAULT_DISTANCE, REFERENCE_DISTANCE_M, type DistanceParams } from '../audio/distance';
 import { DEFAULT_SYNTH, type SynthParams } from '../audio/synth';
 import { DEFAULT_COVER_PARAMS, type CoverParams } from '../mechanism/simulation';
 
 export interface Tuning {
   readonly synth: SynthParams;
   readonly cover: CoverParams;
+  readonly distance: DistanceParams;
 }
 
 /** パネルの既定値。コードの既定値に、利得 0 dB（何もしない）の 3 つめのフォルマントを足して、試せるようにする。 */
 export const DEFAULT_TUNING: Tuning = {
   synth: { ...DEFAULT_SYNTH, formants: [...DEFAULT_SYNTH.formants, { hz: 3200, gainDb: 0, q: 2 }] },
   cover: DEFAULT_COVER_PARAMS,
+  distance: DEFAULT_DISTANCE,
 };
 
 type Path = readonly (string | number)[];
@@ -36,6 +39,13 @@ const formantControls = (index: number, name: string): Control[] => [
 ];
 
 export const CONTROLS: readonly Control[] = [
+  { group: '聴く距離', label: '距離', path: ['distance', 'distanceM'], min: REFERENCE_DISTANCE_M, max: 5000, step: 1, log: true, unit: 'm' },
+  { group: '聴く距離', label: '距離による音量の減り', path: ['distance', 'spreading'], min: 0, max: 1, step: 0.05 },
+  { group: '聴く距離', label: '反響の量', path: ['distance', 'echo'], min: 0, max: 1.5, step: 0.05 },
+  { group: '聴く距離', label: '反響の残る時間', path: ['distance', 'echoSec'], min: 0.3, max: 6, step: 0.1, unit: 's' },
+  { group: '聴く距離', label: '風による揺れ', path: ['distance', 'wind'], min: 0, max: 1, step: 0.05 },
+  { group: '聴く距離', label: '気温', path: ['distance', 'temperatureC'], min: -10, max: 40, step: 1, unit: '℃' },
+  { group: '聴く距離', label: '湿度', path: ['distance', 'humidityPct'], min: 10, max: 100, step: 5, unit: '%' },
   { group: '窓（パルスの形）', label: '羽根車の窓の幅', path: ['synth', 'rotorWidth'], min: 0.03, max: 0.5, step: 0.005 },
   { group: '窓（パルスの形）', label: '窓孔の幅', path: ['synth', 'windowWidth'], min: 0.03, max: 0.5, step: 0.005 },
   { group: '窓（パルスの形）', label: '縁のぼけ', path: ['synth', 'edgeBlur'], min: 0, max: 0.2, step: 0.005 },
@@ -78,7 +88,10 @@ export function setAt<T>(root: T, path: Path, value: number): T {
 }
 
 /** 既定値と違う値だけを取り出す（フォルマントは 1 つでも違えば配列ごと）。貼り付けて共有するためのもの。 */
-export function diffTuning(tuning: Tuning, base: Tuning = DEFAULT_TUNING): { synth?: Partial<SynthParams>; cover?: Partial<CoverParams> } {
+export function diffTuning(
+  tuning: Tuning,
+  base: Tuning = DEFAULT_TUNING,
+): { synth?: Partial<SynthParams>; cover?: Partial<CoverParams>; distance?: Partial<DistanceParams> } {
   const pick = <T extends object>(a: T, b: T): Partial<T> | undefined => {
     const out: Partial<T> = {};
     for (const key of Object.keys(a) as (keyof T)[]) {
@@ -88,7 +101,8 @@ export function diffTuning(tuning: Tuning, base: Tuning = DEFAULT_TUNING): { syn
   };
   const synth = pick(tuning.synth, base.synth);
   const cover = pick(tuning.cover, base.cover);
-  return { ...(synth ? { synth } : {}), ...(cover ? { cover } : {}) };
+  const distance = pick(tuning.distance, base.distance);
+  return { ...(synth ? { synth } : {}), ...(cover ? { cover } : {}), ...(distance ? { distance } : {}) };
 }
 
 /** 保存してあった差分を既定値に重ねる。壊れた値・範囲外の値は捨てる。 */

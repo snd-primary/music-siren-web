@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_DISTANCE } from '../audio/distance';
 import { DEFAULT_SYNTH } from '../audio/synth';
 import { DEFAULT_COVER_PARAMS } from '../mechanism/simulation';
 import { CONTROLS, DEFAULT_TUNING, applyDiff, diffTuning, getAt, setAt } from './tuning';
@@ -15,6 +16,7 @@ describe('調整パネルの値', () => {
 
   it('既定値は、利得 0 dB の追加のフォルマントを除いてコードの既定値と同じ', () => {
     expect(DEFAULT_TUNING.cover).toEqual(DEFAULT_COVER_PARAMS);
+    expect(DEFAULT_TUNING.distance).toEqual(DEFAULT_DISTANCE);
     expect(DEFAULT_TUNING.synth.formants.slice(0, DEFAULT_SYNTH.formants.length)).toEqual(DEFAULT_SYNTH.formants);
     expect(DEFAULT_TUNING.synth.formants.at(-1)?.gainDb).toBe(0);
     expect({ ...DEFAULT_TUNING.synth, formants: DEFAULT_SYNTH.formants }).toEqual(DEFAULT_SYNTH);
@@ -34,7 +36,9 @@ describe('調整パネルの値', () => {
     let t = setAt(DEFAULT_TUNING, ['synth', 'edgeBlur'], 0.05);
     t = setAt(t, ['cover', 'wander'], 0.06);
     t = setAt(t, ['synth', 'formants', 2, 'gainDb'], 6);
+    t = setAt(t, ['distance', 'distanceM'], 800);
     const diff = diffTuning(t);
+    expect(diff.distance).toEqual({ distanceM: 800 });
     expect(diff.synth?.edgeBlur).toBe(0.05);
     expect(diff.cover).toEqual({ wander: 0.06 });
     expect(Object.keys(diff.synth ?? {}).sort()).toEqual(['edgeBlur', 'formants']);

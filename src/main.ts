@@ -88,6 +88,7 @@ let tuning: Tuning = createTuningPanel($<HTMLElement>('#tuning'), (t) => {
   tuning = t;
   params = { ...params, cover: t.cover };
   engine?.setSynthParams(t.synth);
+  engine?.setDistanceParams(t.distance);
 });
 let params: MachineParams = { ...DEFAULT_MACHINE_PARAMS, cover: tuning.cover };
 let state: MachineState = initialMachineState(machine, params);
@@ -201,6 +202,7 @@ async function ensureAudio(): Promise<void> {
   if (!engine) {
     engine = await AudioEngine.create();
     engine.setSynthParams(tuning.synth);
+    engine.setDistanceParams(tuning.distance);
     engine.setMachine(machine, nominalRps());
   }
   await engine.resume();

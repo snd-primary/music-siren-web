@@ -1,7 +1,7 @@
 // Three.js による手続き生成。外部モデルファイルも外部の画像も使わない。
 // 配置は layout.ts（純粋関数）、動きは mechanism/simulation.ts の MachineState だけを読む：
 //   軸の位相 → 羽根車・カップリング・歯車、開閉カバーの角度 → 開閉カバー・レバー・アマチュア・スプリング
-//   （mechanism/linkage.ts）。音も同じ状態を読むので、揺れも跳ね返りも音と同じ動きになる。
+//   （mechanism/linkage.ts）、電磁ブレーキのシューの押し付け → 腕・シュー・アマチュア・スプリング（mechanism/brake.ts）。音も同じ状態を読むので、揺れも跳ね返りも音と同じ動きになる。
 // 部品の形は siren.ts と drivetrain.ts。YAMAHA のロゴ・銘板は再現しない。
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -13,7 +13,7 @@ import {
   AXIS_Y,
   addBase,
   addBearingUnit,
-  addBrake,
+  buildBrake,
   addBrakeCover,
   addGearCaseCover,
   addMagnetBox,
@@ -22,6 +22,8 @@ import {
   buildCoupling,
   buildGears,
   counterAngle,
+  poseBrake,
+  type BrakeParts,
   type GearCaseParts,
 } from './drivetrain';
 import { Builder, cylX } from './geom';
@@ -77,6 +79,7 @@ export class SirenScene {
   private blurMaterials: THREE.MeshStandardMaterial[] = [];
   private rotors: Rotor[] = [];
   private gearSets: GearSet[] = [];
+  private brake: BrakeParts | null = null;
   private shaftRatios: number[] = [];
   private housings: THREE.Object3D | null = null;
   private building: THREE.Object3D | null = null;
@@ -200,7 +203,8 @@ export class SirenScene {
     const right = layout.pairs.filter((p) => p.side === 'right').sort((a, b) => a.x - b.x);
     const left = layout.pairs.filter((p) => p.side === 'left').sort((a, b) => b.x - a.x);
     const rightInner = sirenShaft(right[0]?.sirenIndexes[0]);
-    addBrake(fixed, m, DIM.center.brake * k);
+    this.brake = buildBrake(fixed, m, DIM.center.brake * k);
+    root.add(...this.brake.arms, this.brake.rod, this.brake.armature, ...this.brake.links);
     addBrakeCover(housings, m, DIM.center.brake * k);
     addMotor(fixed, m, DIM.center.motor * k);
     const addGearSet = (x: number, dir: 1 | -1, inShaft: number, outShaft: number): void => {
@@ -296,6 +300,7 @@ export class SirenScene {
       s.impeller.rotation.x = (state.shaftTurns[s.shaftIndex] ?? 0) * TAU;
       poseSiren(s, state.coverAngles[s.sirenIndex] ?? 0);
     }
+    if (this.brake) poseBrake(this.brake, state.brakeShoe);
     for (const r of this.rotors) r.object.rotation.x = (state.shaftTurns[r.shaftIndex] ?? 0) * TAU;
     for (const g of this.gearSets) {
       // 歯がかみ合ったまま回るように、折り返した位相から入力軸の回転数を取り戻す

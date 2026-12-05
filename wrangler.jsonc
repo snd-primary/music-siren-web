@@ -5,5 +5,8 @@
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./dist"
-  }
+  },
+  // main 以外のブランチは Workers Builds が `npx wrangler preview` を走らせる。
+  // このブロックが無いと失敗する（中身は空でよい。ADR 0018）。
+  "previews": {}
 }

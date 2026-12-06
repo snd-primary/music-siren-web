@@ -50,6 +50,7 @@ export const CONTROLS: readonly Control[] = [
   { group: '窓（パルスの形）', label: '窓孔の幅', path: ['synth', 'windowWidth'], min: 0.03, max: 0.5, step: 0.005 },
   { group: '窓（パルスの形）', label: '縁のぼけ', path: ['synth', 'edgeBlur'], min: 0, max: 0.2, step: 0.005 },
   { group: '窓（パルスの形）', label: '漏れ', path: ['synth', 'leak'], min: 0, max: 0.3, step: 0.005 },
+  { group: '窓（パルスの形）', label: '窓の不ぞろい（軸の回転数の側帯波）', path: ['synth', 'irregularity'], min: 0, max: 0.3, step: 0.005 },
   { group: '音量・高域・雑音', label: '音量', path: ['synth', 'gain'], min: 0.02, max: 0.4, step: 0.005 },
   { group: '音量・高域・雑音', label: '放射のローパス', path: ['synth', 'radiationCutoffHz'], min: 200, max: 16000, step: 50, log: true, unit: 'Hz' },
   { group: '音量・高域・雑音', label: '気流の雑音の量', path: ['synth', 'jet'], min: 0, max: 2, step: 0.01 },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SYNTH, SirenSynth, portArea } from './synth';
+import { DEFAULT_SYNTH, SirenSynth, portArea, rotorPattern } from './synth';
 
 const SR = 48000;
 
@@ -294,5 +294,81 @@ describe('SirenSynth', () => {
     render(synth, SR);
     const out = render(synth, 4800);
     expect(Math.max(...out.map(Math.abs))).toBeLessThan(1e-6);
+  });
+
+  // 窓の不ぞろい：羽根車の 1 回転ごとに同じ形で音が変調され、軸の回転数おきに側帯波が立つ（ADR 0024）。
+  describe('窓の不ぞろい（軸の回転数の側帯波）', () => {
+    /** 1 台だけを全開で鳴らし、基音に対する線の大きさ [dB] を返す関数を作る。フォルマントは外す。 */
+    const lines = (irregularity: number, siren = { ports: 8, ratio: 1 }) => {
+      const synth = new SirenSynth({ ...DEFAULT_SYNTH, irregularity, jet: 0, formants: [], sampleRate: SR, nominalRps: 60, sirens: [siren] });
+      synth.setTarget({ motorRps: 60, covers: [1] });
+      render(synth, SR / 2);
+      const out = render(synth, SR);
+      const f0 = siren.ports * siren.ratio * 60;
+      return (offsetHz: number) => 20 * Math.log10(magnitudeAt(out, f0 + offsetHz) / magnitudeAt(out, f0));
+    };
+
+    it('形は 1 回転で元に戻り、平均は 0。1 回転に 1 回の成分の振幅が 1', () => {
+      for (const index of [0, 3, 7]) {
+        let mean = 0;
+        let re = 0;
+        let im = 0;
+        const N = 720;
+        for (let n = 0; n < N; n += 1) {
+          const g = rotorPattern(index, n / N);
+          expect(rotorPattern(index, n / N + 3)).toBeCloseTo(g, 9);
+          mean += g / N;
+          re += (g * Math.cos((2 * Math.PI * n) / N) * 2) / N;
+          im += (g * Math.sin((2 * Math.PI * n) / N) * 2) / N;
+        }
+        expect(mean).toBeCloseTo(0, 9);
+        expect(Math.hypot(re, im)).toBeCloseTo(1, 6);
+      }
+    });
+
+    it('サイレンごとに形が違う', () => {
+      const shape = (index: number) => Array.from({ length: 16 }, (_, n) => rotorPattern(index, n / 16));
+      const diff = shape(0).reduce((a, v, n) => a + Math.abs(v - shape(1)[n]!), 0);
+      expect(diff).toBeGreaterThan(1);
+    });
+
+    it('不ぞろいが 0 なら、側帯波は無い', () => {
+      const db = lines(0);
+      expect(db(60)).toBeLessThan(-70);
+      expect(db(-60)).toBeLessThan(-70);
+    });
+
+    it('不ぞろい 0.08 で、軸の回転数（60 Hz）離れた線が基音の −28〜−31 dB（伊賀の映像：−19〜−36 dB）', () => {
+      const db = lines(0.08);
+      // 音圧は流量の時間微分なので、上側の線のほうが少し強い。
+      for (const offset of [60, -60]) {
+        expect(db(offset)).toBeGreaterThan(-32);
+        expect(db(offset)).toBeLessThan(-26);
+      }
+      expect(db(60)).toBeGreaterThan(db(-60));
+      // 2 倍・3 倍の線は順に弱くなる。
+      expect(db(120)).toBeLessThan(db(60) - 3);
+      expect(db(180)).toBeLessThan(db(120) - 1);
+      expect(db(180)).toBeGreaterThan(-45);
+      // 軸の回転数の倍数でないところには立たない。
+      expect(db(30)).toBeLessThan(-70);
+    });
+
+    it('右軸（3/4）のサイレンは、45 Hz おきに立つ', () => {
+      const db = lines(0.08, { ports: 15, ratio: 0.75 });
+      expect(db(45)).toBeGreaterThan(-32);
+      expect(db(-45)).toBeGreaterThan(-32);
+      expect(db(60)).toBeLessThan(-70);
+    });
+
+    it('基音の大きさは変わらない（0.2 dB 以内）', () => {
+      const level = (irregularity: number) => {
+        const synth = new SirenSynth({ ...DEFAULT_SYNTH, irregularity, jet: 0, sampleRate: SR, nominalRps: 60, sirens: [{ ports: 8, ratio: 1 }] });
+        synth.setTarget({ motorRps: 60, covers: [1] });
+        render(synth, SR / 2);
+        return 20 * Math.log10(magnitudeAt(render(synth, SR), 480));
+      };
+      expect(Math.abs(level(0.08) - level(0))).toBeLessThan(0.2);
+    });
   });
 });

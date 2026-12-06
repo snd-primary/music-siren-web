@@ -26,6 +26,10 @@
 // 並べると揃う。580 Hz の山と 1300 Hz の谷、docs/adr/0012-fixed-formants.md）。サイレン本体や建屋の
 // 共鳴と考え、全サイレンの和に RBJ のピーキング・フィルタを直列に掛ける。気流のノイズには掛けない
 // （映像のノイズには 1300 Hz の谷が見えない）。
+// 窓の不ぞろい：羽根車の窓はどれも同じではなく、軸も少し偏心しているので、開口面積は 1 回転ごとに同じ形で
+// わずかに変わる。伊賀の映像の保持音のまわりに、軸の回転数おきの線（側帯波）がある
+// （docs/adr/0024-shaft-rate-sidebands.md）。開口面積に 1 + irregularity × g(羽根車の回転位置) を掛ける。
+// g はサイレンごとに決まった形（rotorPattern）で、時間では変わらない。
 
 export interface SynthSirenConfig {
   /** ポート数。 */
@@ -54,6 +58,11 @@ export interface SynthConfig {
   readonly edgeBlur: number;
   /** 閉じたカバーからの漏れ（板と固定カバーの隙間）。窓孔の全幅にわたる、全開の開口面積に対する比。 */
   readonly leak: number;
+  /**
+   * 窓の不ぞろい・偏心。開口面積が羽根車の 1 回転に 1 回の周期で変わる振幅（全開の開口面積に対する比）。
+   * 軸の回転数だけ離れた側帯波が、基音に対して約 irregularity / 2 の大きさで立つ。
+   */
+  readonly irregularity: number;
   /** 放射と距離を代表する 1 次ローパスのカットオフ [Hz]。 */
   readonly radiationCutoffHz: number;
   /** 全体の音量。 */
@@ -78,6 +87,8 @@ export const DEFAULT_SYNTH: SynthParams = {
   // 伊賀の映像：閉じたカバーからの漏れは全開より約 −19 dB（自動利得の分を補正）。閉じている間は圧がたまり
   // （surge 0.5）、開いても重なりは停止位置の 0.9 なので、その分を見込んで 0.075 にした。
   leak: 0.075,
+  // 伊賀の映像：軸の回転数おきの線は基音の −19〜−36 dB。控えめに、1 本めを −28 dB にした（0024）。
+  irregularity: 0.08,
   // 高域の減り方はフォルマントが受け持つので、ローパスはほぼ外す（0012）。
   radiationCutoffHz: 5000,
   gain: 0.12, // 単音の全開で約 −20 dBFS。4 音の和音でもピークが 0.75 未満で、tanh でほとんど歪まない
@@ -127,6 +138,29 @@ export function portArea(ph: number, a: number, b: number, blur: number): number
   return (lo >= 0 ? hi - trapezoidIntegral(lo, B, m) : hi + trapezoidIntegral(-lo, B, m)) / blur;
 }
 
+/** 不ぞろいの形に入れる、軸の回転数の倍数の本数。m 番めの振幅は 1/m。 */
+const PATTERN_HARMONICS = 4;
+const PATTERN_TABLE = 256;
+
+/** 0〜1 の決まった乱数（サイレンの番号と成分の番号から）。 */
+function hash01(a: number, b: number): number {
+  let x = (Math.imul(a + 1, 0x9e3779b1) ^ Math.imul(b + 1, 0x85ebca6b)) >>> 0;
+  x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d) >>> 0;
+  x = Math.imul(x ^ (x >>> 12), 0x297a2d39) >>> 0;
+  return ((x ^ (x >>> 15)) >>> 0) / 0x100000000;
+}
+
+/**
+ * 窓の不ぞろいの形。羽根車の回転位置 turn（1 で 1 回転）に対する、開口面積のずれ（irregularity を掛ける前）。
+ * 軸の回転数の 1〜4 倍の成分を、振幅 1/m・サイレンごとに決まった位相で足す（1 回転に 1 回の成分＝偏心が主）。
+ * 平均は 0。個々の窓の寸法は分からないので、形は仮定（ADR 0024）。
+ */
+export function rotorPattern(sirenIndex: number, turn: number): number {
+  let g = 0;
+  for (let m = 1; m <= PATTERN_HARMONICS; m += 1) g += Math.cos(2 * Math.PI * (m * turn + hash01(sirenIndex, m))) / m;
+  return g;
+}
+
 export interface SynthTarget {
   readonly motorRps: number;
   /** 各サイレンの開閉カバーの開度（窓孔の重なり、0〜1）。 */
@@ -138,6 +172,10 @@ export interface SynthTarget {
 export class SirenSynth {
   private readonly phase: Float64Array;
   private readonly prevFlow: Float64Array;
+  /** 羽根車が今どの窓まで回ったか（0〜ポート数−1）。phase と合わせて回転位置になる。 */
+  private readonly port: Int32Array;
+  /** サイレンごとの不ぞろいの形（1 回転を PATTERN_TABLE 等分、端を 1 点重ねる）。 */
+  private readonly pattern: Float32Array[];
   private readonly cover: Float64Array;
   private readonly coverTarget: Float64Array;
   private rps = 0;
@@ -160,6 +198,10 @@ export class SirenSynth {
     const n = config.sirens.length;
     this.phase = new Float64Array(n);
     this.prevFlow = new Float64Array(n);
+    this.port = new Int32Array(n);
+    this.pattern = config.sirens.map((_, i) =>
+      Float32Array.from({ length: PATTERN_TABLE + 1 }, (_, k) => rotorPattern(i, k / PATTERN_TABLE)),
+    );
     this.cover = new Float64Array(n);
     this.coverTarget = new Float64Array(n);
     this.surge = new Float64Array(n);
@@ -206,7 +248,7 @@ export class SirenSynth {
   }
 
   render(out: Float32Array): void {
-    const { sampleRate, sirens, nominalRps, rotorWidth, windowWidth, edgeBlur, leak, gain, jet } = this.config;
+    const { sampleRate, sirens, nominalRps, rotorWidth, windowWidth, edgeBlur, leak, irregularity, gain, jet } = this.config;
     // 重なりきったときの開口面積（台形の高さ）を 1 にそろえる。
     const areaScale = 1 / Math.min(rotorWidth, windowWidth);
     const twoPi = Math.PI * 2;
@@ -221,7 +263,11 @@ export class SirenSynth {
         this.cover[i] = c;
         const cyclesPerSecond = s.ports * s.ratio * this.rps;
         let ph = (this.phase[i] as number) + cyclesPerSecond / sampleRate;
-        if (ph >= 1) ph -= Math.floor(ph);
+        if (ph >= 1) {
+          const wraps = Math.floor(ph);
+          ph -= wraps;
+          this.port[i] = ((this.port[i] as number) + wraps) % s.ports;
+        }
         this.phase[i] = ph;
         const sg = (this.surge[i] as number) + ((this.surgeTarget[i] as number) - (this.surge[i] as number)) * this.coverSmooth;
         this.surge[i] = sg;
@@ -230,8 +276,16 @@ export class SirenSynth {
         const b = windowWidth * c;
         let slit = ph + (windowWidth - b) / 2;
         if (slit >= 1) slit -= 1;
-        const area =
+        let area =
           ((1 - leak) * portArea(slit, rotorWidth, b, edgeBlur) + leak * portArea(ph, rotorWidth, windowWidth, edgeBlur)) * areaScale;
+        if (irregularity > 0) {
+          // 羽根車の回転位置（0〜1）から、不ぞろいの形を表で引く（直線補間）。
+          const x = (((this.port[i] as number) + ph) / s.ports) * PATTERN_TABLE;
+          const k = Math.floor(x);
+          const table = this.pattern[i] as Float32Array;
+          const g = (table[k] as number) + ((table[k + 1] as number) - (table[k] as number)) * (x - k);
+          area *= Math.max(0, 1 + irregularity * g);
+        }
         const flow = area * speed * (1 + sg);
         // dQ/dt を、公称音程での角周波数で正規化して、音程によらず同じ程度の大きさにする。
         const nominalCycles = s.ports * s.ratio * nominalRps;

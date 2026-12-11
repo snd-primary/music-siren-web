@@ -31,6 +31,10 @@
       .tuning-buttons { grid-column: 1 / -1; display: flex; gap: 0.5rem; margin-top: 0.8rem; }
       #tuning > small { grid-column: 1 / -1; margin-top: 0.3rem; }
       .tuning-output { grid-column: 1 / -1; background: #8882; border-radius: 6px; padding: 0.5rem 0.8rem; font-size: 0.8rem; max-height: 14rem; overflow: auto; user-select: all; }
+      footer { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid #8884; font-size: 0.85rem; }
+      footer h2 { font-size: 1rem; margin: 0 0 0.5rem; }
+      footer p { margin: 0.4rem 0; }
+      footer a { color: inherit; }
     </style>
   </head>
   <body>
@@ -87,6 +91,13 @@
       <summary>配列表の公称値（機構モデルから再現）</summary>
       <div id="tables"></div>
     </details>
+
+    <footer>
+      <h2>クレジット</h2>
+      <p>個人の趣味による非営利のプロジェクトです。非公式で、ヤマハ株式会社とは関係ありません。「ヤマハ」「YAMAHA」はヤマハ株式会社の商標です。</p>
+      <p>資料の提供と機構についての助言：<a href="https://sites.google.com/view/ymsha" rel="noopener">YMSHA（Yamaha Music Siren Historical Association）</a></p>
+      <p>3D 描画：<a href="https://threejs.org/" rel="noopener">three.js</a>（MIT License, Copyright © 2010-2026 three.js authors）</p>
+    </footer>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

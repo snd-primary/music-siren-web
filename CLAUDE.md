@@ -31,7 +31,7 @@
   - 音の残りの候補（ADR 0016）：保持中の倍音の揺れ（実機は 8〜20 dB）、高域の雑音、3 kHz・4.3 kHz の山。
   - 聴く距離：合成の後段に `audio/distance.ts`（空気の吸収は ISO 9613-1、音量の広がり、反響は FDN、風の揺れ。純粋 DSP でテスト済み）。基準の距離 3 m では何も掛からず、既定はそのまま。調整パネルの「聴く距離」で動かす。反響と風は測定が無く、既定値は聴いて決める仮の値（ADR 0019）。
   - デプロイ：Cloudflare Workers の静的アセット（`wrangler.jsonc`、`dist/` を配信）。Workers Builds で `main` への push からデプロイする。wrangler は依存に入れない（ADR 0018）。
-  - ページは 2 つ（ADR 0027）：検証用の `src/playground/`（`#playground`。これまでの画面）と、公開用の `src/stage/`（街並み `src/town/`、歌詞 `src/lyrics/`）。準備中は root を `#playground` へ送り、公開用は `#preview` で開く。公開するときに `src/main.ts` の `STAGE_IS_PUBLIC` を true にする。
+  - ページは 2 つ（ADR 0027）：検証用の `src/playground/`（`#playground`。これまでの画面）と、公開用の `src/stage/`（街並み `src/town/`、歌詞 `src/lyrics/`）。準備中、デプロイ先では root を `#playground` へ送る。開発時（`pnpm dev`）は root で公開用、`#playground` で検証用を開ける。公開するときに `src/main.ts` の `STAGE_IS_PUBLIC` を true にする。
   - 次の候補：3D の残り（ADR 0017：レバーの実物の確認。開閉カバーの回転角は映像で約半ピッチと確かめた、ADR 0025）。
 
 v1 のソースを参照したい場合は、`reference/v1.html` に置いてもらう（claude.ai の URL は Claude Code から読めない）。v1 から引き継ぐ価値があるのは、流量（開口面積 × √圧力）の時間微分を音圧にする単極子モデル、半開きのかすれ、固定共鳴、距離表現など（残圧による余韻は機構と合わないので引き継がない、ADR 0014）。機構と対応が取れるものだけを引き継ぐ。

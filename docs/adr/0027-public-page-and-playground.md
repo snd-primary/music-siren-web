@@ -10,7 +10,7 @@
 ## 決定
 
 1. 入口の `src/main.ts` が `location.hash` で振り分ける。これまでのページは `src/playground/` に移し、`#playground` で開く。公開用のページは `src/stage/`。
-2. 準備中は root を `#playground` へ送る。公開用のページは `#preview` で開ける。公開するときに `src/main.ts` の `STAGE_IS_PUBLIC` を true にする。
+2. 準備中、デプロイ先では root を `#playground` へ送り、公開用のページはビルドにも含めない。開発時（`pnpm dev`）は、root で公開用のページ、`#playground` で検証用のページを開ける。公開するときに `src/main.ts` の `STAGE_IS_PUBLIC` を true にする。
 3. 街並み（`src/town/`）は、サイレンのある建物の屋上を原点にした、架空の城下町とする。伊賀など実在の街の再現ではない。配置は純粋関数（`plan.ts`）、3D は手続き生成（`town.ts`）。
 4. 歌詞（`src/lyrics/`）は、日本で保護期間が切れたものだけを載せる。かなは 1 モーラずつ拍に割り付け、曲データの音の始まりと合うことをテストする。
 5. 視点からサイレンまでの距離を、そのまま聴く距離（[0019](0019-listening-distance.md)）に使う。音量の減り方は、遠くでも聞こえるように弱めてある（`spreading` 0.36、仮の値）。

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SirenScene } from '../scene/scene';
-import { rng } from '../town/plan';
+import { rng } from './rng';
 import { Heap, sag, ss, wallShade } from './heap';
 import { Park, PARK } from './park';
 import { createStreetMaterials, glowTexture, grassTexture, signTexture, vendingTexture } from './textures';

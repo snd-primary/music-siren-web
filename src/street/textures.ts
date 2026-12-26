@@ -1,7 +1,7 @@
 // 商店街の材質。外部の画像は使わず、ノイズと線から canvas に描く。
 // どれも明るめの灰色で描き、色は頂点カラーで掛ける（同じ壁の模様を、違う色の店に使い回す）。
 import * as THREE from 'three';
-import { rng } from '../town/plan';
+import { rng } from './rng';
 
 const N = 512;
 

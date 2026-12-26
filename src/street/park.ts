@@ -1,7 +1,7 @@
 // 街中の公園。左手前に木、右の少し奥にブランコと滑り台、正面は広場で、その奥に街がかすむ。
 // 画面の左が +x。寸法は国内の公園でよく見る遊具のおよその大きさで、特定の公園の再現ではない。
 import * as THREE from 'three';
-import { rng } from '../town/plan';
+import { rng } from './rng';
 import { ss, type Heap } from './heap';
 import type { StreetMaterials } from './textures';
 

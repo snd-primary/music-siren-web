@@ -31,6 +31,8 @@
 // （docs/adr/0024-shaft-rate-sidebands.md）。開口面積に 1 + irregularity × g(羽根車の回転位置) を掛ける。
 // g はサイレンごとに決まった形（rotorPattern）で、時間では変わらない。
 
+import { ACOUSTIC_WINDOW_WIDTH } from '../mechanism/port';
+
 export interface SynthSirenConfig {
   /** ポート数。 */
   readonly ports: number;
@@ -82,7 +84,7 @@ export const DEFAULT_SYNTH: SynthParams = {
   // 伊賀の映像の 4 音（2・3・5・6）の倍音に、フォルマントと一緒に当てはめた（0012、0016）。停止位置（開度 0.9）で
   // 残る窓の幅が 0.18、もう一方が 0.115。どちらが羽根車でどちらが固定カバーかは、倍音からは決まらない（仮定）。
   rotorWidth: 0.115,
-  windowWidth: 0.2,
+  windowWidth: ACOUSTIC_WINDOW_WIDTH, // 0.2。実寸（0.39）ではなく、音に効く幅（mechanism/port.ts、0025）
   edgeBlur: 0.08,
   // 伊賀の映像：閉じたカバーからの漏れは全開より約 −19 dB（自動利得の分を補正）。閉じている間は圧がたまり
   // （surge 0.5）、開いても重なりは停止位置の 0.9 なので、その分を見込んで 0.075 にした。

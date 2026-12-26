@@ -29,6 +29,7 @@
 | [0022](0022-conduits.md) | 電線管を、仮定の経路で 3D に入れる | 採用 |
 | [0023](0023-weathering.md) | 錆・汚れを、部品の縁と下側に寄せる | 採用 |
 | [0024](0024-shaft-rate-sidebands.md) | 窓の不ぞろいを、軸の回転数の側帯波として合成に入れる | 採用 |
+| [0025](0025-window-width-from-video.md) | 窓の実寸を伊賀の映像から取り、音に効く幅と分けて機構モデルに持つ | 採用 |
 
 `docs/music-siren-project.md`（調査メモ）と `docs/handoff-2026-10-28.md`（引き継ぎ）は ADR 以前の文書として残す。
 内容が ADR と食い違うときは ADR を優先する。

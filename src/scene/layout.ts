@@ -9,6 +9,7 @@
 // 配列表の括弧（軸受ユニット）と映像の「対」は一致しないので、3D では中央から外へ順に 2 台ずつ対にする。
 
 import type { Machine, Side } from '../mechanism/machine';
+import { WINDOW_WIDTH } from '../mechanism/port';
 
 /**
  * mm。サイレン本体の寸法は説明書の第2図（350φ）の比率から、中央ベースの並びは第1図の比率から拾った。
@@ -43,8 +44,8 @@ export const DIM = {
   drumLength: 110,
   /** 対の中の 2 台の背板の間隔（軸受ユニットが入る）。第1図で対の 2 台の中心間隔が約 370。 */
   pairGap: 262,
-  /** 窓の幅の、ピッチに対する比（見た目）。第2図の側面図では約半分。 */
-  windowWidthRatio: 0.45,
+  /** 窓の幅の、ピッチに対する比。伊賀の映像の実測（mechanism/port.ts、ADR 0025）。 */
+  windowWidthRatio: WINDOW_WIDTH,
   /** 窓の軸方向の長さ。 */
   windowLength: 70,
   /** マグネットカバー（箱）。x は軸方向、z は奥行き、zNear は軸から箱の手前の面まで。 */

@@ -13,6 +13,8 @@
 //   ここでは、箱の中で水平に寝たレバーが、片端の支点で回り、他端のフォークでピンをくわえ、
 //   支点の近くのアマチュアを下のマグネットが引く形にした。
 
+import { COVER_TRAVEL } from './port';
+
 export interface LinkageGeometry {
   /** ピンの、軸からの距離。 */
   readonly pinRadius: number;
@@ -60,7 +62,7 @@ export function portPitch(ports: number): number {
 
 /** 開閉カバーの回転角。閉（0）では板が窓孔の上、θ = 1 で半ピッチ回って窓が重なる。 */
 export function coverRotation(ports: number, coverAngle: number): number {
-  return (coverAngle * portPitch(ports)) / 2;
+  return coverAngle * COVER_TRAVEL * portPitch(ports);
 }
 
 /** 閉じているときのピンの角度。行程が水平（+z）をはさんで上下対称になるように置く。 */

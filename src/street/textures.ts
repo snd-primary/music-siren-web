@@ -127,6 +127,9 @@ export interface StreetMaterials {
   readonly tile: THREE.MeshStandardMaterial;
   readonly asphalt: THREE.MeshStandardMaterial;
   readonly plain: THREE.MeshStandardMaterial;
+  readonly earth: THREE.MeshStandardMaterial;
+  readonly paint: THREE.MeshStandardMaterial;
+  readonly bark: THREE.MeshStandardMaterial;
 }
 
 export function createStreetMaterials(): StreetMaterials {
@@ -197,7 +200,41 @@ export function createStreetMaterials(): StreetMaterials {
 
   const plain = pixels((_x, _y, i) => grey(196 + 46 * big[i]! + 24 * (fine[i]! - 0.5)));
 
+  // 公園の土（5 m）。砂粒と小石
+  const earth = pixels((_x, _y, i) => {
+    const v = 128 + 70 * (big[i]! - 0.5) + 74 * (fine[(i * 5) % (N * N)]! - 0.5);
+    return [v * 1.03, v * 0.96, v * 0.86];
+  });
+  {
+    const r = rng(29);
+    for (let k = 0; k < 520; k += 1) {
+      const v = 70 + r() * 130;
+      earth.fillStyle = `rgba(${v},${v * 0.96},${v * 0.9},.8)`;
+      const s = 0.8 + r() * r() * 4;
+      earth.fillRect(r() * N, r() * N, s, s * 0.8);
+    }
+  }
+
+  // 遊具の塗装（1.4 m）。はげて錆が出る
+  const paint = pixels((_x, _y, i) => {
+    const v = 176 + 60 * big[i]!;
+    const chip = smooth(0.53, 0.57, rustField[i]! + 0.16 * (fine[i]! - 0.5));
+    const k = 0.6 + 0.7 * fine[i]!;
+    return [v + (128 * k - v) * chip, v + (78 * k - v) * chip, v + (52 * k - v) * chip];
+  });
+
+  // 樹皮（1.6 m）。縦に裂ける
+  const bark = pixels((x, y, i) => {
+    const fold = y < N / 2 ? y : N - 1 - y; // 上下の端をつなぐ
+    const crack = 0.6 * fine[(fold >> 2) * N + ((x * 2) % N)]! + 0.4 * fine[i]!;
+    const v = 78 + 80 * smooth(0.36, 0.62, crack) + 60 * (big[i]! - 0.5);
+    return [v, v * 0.94, v * 0.87];
+  });
+
   return {
+    earth: make(finish(earth, 5), 0.97, 0.7),
+    paint: make(finish(paint, 1.4), 0.55, 0.5),
+    bark: make(finish(bark, 1.6), 0.96, 1.6),
     plaster: make(finish(plaster, 4), 0.95, 0.6),
     tin: make(finish(tin, 4), 0.8, 0.8),
     wood: make(finish(wood, 4), 0.94, 1.6),

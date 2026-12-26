@@ -1,4 +1,4 @@
-// 公開用のページ。さびれた街の商店街に立って、日が暮れていくあいだ、屋上のサイレンが鳴らす「家路」を聴く。
+// 公開用のページ。さびれた街の公園に立って、日が暮れていくあいだ、屋上のサイレンが鳴らす「家路」を聴く。
 // 機構モデル（mechanism/）を進めて音と 3D に渡すのは、検証用のページ（playground/）と同じ。
 import './stage.css';
 import page from './page.html?raw';
@@ -62,8 +62,8 @@ function advanceHour(dt: number): void {
 let played = false;
 
 // ---- 視点 ----
-type Place = 'street' | 'roof';
-let place: Place = 'street';
+type Place = 'park' | 'roof';
+let place: Place = 'park';
 let walk = 0;
 let clock = 0;
 const lookAt = { yaw: 0, pitch: 0, toYaw: 0, toPitch: 0 };
@@ -76,7 +76,7 @@ function setPlace(to: Place): void {
   lookAt.toYaw = lookAt.toPitch = lookAt.yaw = lookAt.pitch = 0;
   street.setIndoors(to === 'roof');
   // 屋上では、小屋の中に立っていることにして、手前の壁を描かない
-  view.setOptions({ showBuilding: to === 'street', seeThrough: false, hideHousings: false, weathering: to === 'street', section: false });
+  view.setOptions({ showBuilding: to === 'park', seeThrough: false, hideHousings: false, weathering: to === 'park', section: false });
 }
 
 /** 暗転して場所を移る。 */
@@ -103,15 +103,16 @@ function updateCamera(dt: number): void {
     setFov(38);
     return;
   }
-  // 演奏のあいだだけ、サイレンのほうへゆっくり歩く
-  if (auto.phase === 'playing' && !calm) walk = 30 * Math.min(1, auto.t / programme.durationSec) ** 1.15;
+  // 演奏のあいだだけ、ごくゆっくり前へ出る
+  if (auto.phase === 'playing' && !calm) walk = 2.2 * Math.min(1, auto.t / programme.durationSec) ** 1.2;
+  // 縦長の画面では、木と遊具が入るまで下がる
+  const tall = camera.aspect < 1;
   const breath = calm ? 0 : 1;
-  camera.position.set(STAND.x + 0.05 * breath * Math.sin(clock * 0.31), STAND.y + 0.018 * breath * Math.sin(clock * 0.9), STAND.z + walk);
-  const up = 0.085 + lookAt.pitch + 0.003 * breath * Math.sin(clock * 0.23);
-  const yaw = 0.012 + lookAt.yaw;
+  camera.position.set(STAND.x + 0.05 * breath * Math.sin(clock * 0.31), STAND.y + 0.018 * breath * Math.sin(clock * 0.9), STAND.z + walk - (tall ? 10 : 0));
+  const up = (tall ? 0.12 : 0.085) + lookAt.pitch + 0.003 * breath * Math.sin(clock * 0.23);
+  const yaw = (tall ? -0.04 : 0) + lookAt.yaw;
   controls.target.set(camera.position.x + Math.sin(yaw) * Math.cos(up) * 30, camera.position.y + Math.sin(up) * 30, camera.position.z + Math.cos(yaw) * Math.cos(up) * 30);
-  // 歩くにつれて、目がサイレンへ寄っていく
-  setFov((camera.aspect < 1 ? 46 : 33) - 0.28 * walk);
+  setFov((tall ? 54 : 34) - 1.2 * walk);
 }
 
 function setFov(fov: number): void {
@@ -185,7 +186,7 @@ async function togglePlay(): Promise<void> {
   if (running()) {
     auto = stopAuto();
     showLine(-1);
-    if (place === 'roof') cutTo('street');
+    if (place === 'roof') cutTo('park');
     return;
   }
   try {
@@ -211,8 +212,8 @@ function updateDistance(): void {
   engine.setDistanceParams({ ...DEFAULT_DISTANCE, distanceM: m, spreading: 0.36 });
 }
 
-/** 通りに戻るのは、曲の始まる少し前。 */
-const BACK_TO_STREET = DEFAULT_AUTO_PARAMS.leadInSec - 4;
+/** 公園へ移るのは、曲の始まる少し前。 */
+const BACK_TO_PARK = DEFAULT_AUTO_PARAMS.leadInSec - 4;
 
 function advance(dt: number): void {
   const before = auto;
@@ -223,7 +224,7 @@ function advance(dt: number): void {
   }
   const sub = Math.max(1, Math.ceil(dt / 0.002));
   for (let i = 0; i < sub; i += 1) state = stepMachine(machine, state, input, params, dt / sub);
-  if (auto.phase === 'starting' && before.phase === 'starting' && before.t < BACK_TO_STREET && auto.t >= BACK_TO_STREET) cutTo('street');
+  if (auto.phase === 'starting' && before.phase === 'starting' && before.t < BACK_TO_PARK && auto.t >= BACK_TO_PARK) cutTo('park');
   if (auto.phase === 'playing') played = true;
   if (before.phase === 'playing' && auto.phase === 'stopping') showLine(-1);
   advanceHour(dt);
@@ -232,7 +233,7 @@ function advance(dt: number): void {
 function updateStatus(): void {
   const text = running() ? '止める' : played ? 'もう一度聴く' : '聴く';
   if (playButton.textContent !== text) playButton.textContent = text;
-  skipButton.hidden = auto.phase !== 'starting' || auto.t > BACK_TO_STREET;
+  skipButton.hidden = auto.phase !== 'starting' || auto.t > BACK_TO_PARK;
   document.body.classList.toggle('playing', auto.phase !== 'idle');
 }
 
@@ -261,7 +262,7 @@ playButton.addEventListener('click', () => void togglePlay());
 skipButton.addEventListener('click', () => {
   state = snapToSteady(state, params);
   auto = skipLeadIn(auto);
-  cutTo('street');
+  cutTo('park');
 });
 volume.addEventListener('input', () => engine?.setVolume(Number(volume.value) / 100));
 const about = $<HTMLDialogElement>('#about');
@@ -291,7 +292,7 @@ if (import.meta.env.DEV) {
         frozen = true;
         auto = AUTO_IDLE;
         played = false;
-        setPlace(o.place ?? 'street');
+        setPlace(o.place ?? 'park');
         state = snapToSteady(state, params);
         hour = 0;
         if (o.sec !== undefined) {
@@ -321,7 +322,7 @@ if (import.meta.env.DEV) {
   });
 }
 
-setPlace('street');
+setPlace('park');
 requestAnimationFrame((t) => {
   last = t;
   frame(t);

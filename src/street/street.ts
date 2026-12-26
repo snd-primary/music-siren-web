@@ -1,4 +1,4 @@
-// さびれた街の商店街。通りの突き当たりの建物の屋上に、サイレンがある。
+// さびれた街。公園（park.ts）の奥に商店街が開き、その突き当たりの建物の屋上に、サイレンがある。
 // 街は架空で、実在の街の再現ではない。形も材質も手続き生成で、外部のモデルも画像も使わない。
 //
 // 座標は m。原点は屋上の機械の真下の床で、通りは −z へまっすぐ伸びる。地面は y = −HALL.h。
@@ -8,6 +8,8 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SirenScene } from '../scene/scene';
 import { rng } from '../town/plan';
+import { Heap, sag, ss, wallShade } from './heap';
+import { Park, PARK } from './park';
 import { createStreetMaterials, glowTexture, grassTexture, signTexture, vendingTexture } from './textures';
 
 /** 突き当たりの建物。屋上の床は機械の台の 1.7 m 下で、機械は通り寄りに載る。 */
@@ -17,11 +19,11 @@ const GROUND = -HALL.h - PLINTH;
 /** 通りの半幅（店の正面まで）と、手前の端。 */
 const HALF = 4.3;
 const FAR_END = HALL.cz - HALL.z / 2 - 8;
-const NEAR_END = -128;
+const NEAR_END = -50;
 /** 銭湯の煙突。突き当たりの建物の奥に、頭だけ見える。 */
 const CHIMNEY = { x: -9, z: 60, h: 29 } as const;
 /** 立って見ている人の目の高さと位置。 */
-export const STAND = { x: -0.9, y: GROUND + 1.55, z: -92 } as const;
+export const STAND = { x: 0.2, y: GROUND + 1.55, z: -98 } as const;
 
 interface Hour {
   readonly u: number;
@@ -51,61 +53,6 @@ const SHOPS = ['たばこ', '洋品 まるや', '時計・眼鏡', '写真館', 
 const SIGN_BG = ['#b9ad92', '#8fa3a0', '#a98f7c', '#c2bcae', '#7f8c78', '#9c6f5e'] as const;
 const SIGN_INK = ['#3f3a36', '#5c3029', '#28404c'] as const;
 
-type MatName = keyof ReturnType<typeof createStreetMaterials>;
-
-/** 材質ごとに形をためて、最後に 1 つにまとめる。UV は m、頂点カラーに色と隅の暗がりを入れる。 */
-class Heap {
-  private readonly bins = new Map<MatName, THREE.BufferGeometry[]>();
-  private readonly color = new THREE.Color();
-  /** これから足す形を、奥へずらす量 [m]。 */
-  offsetZ = 0;
-
-  add(mat: MatName, g0: THREE.BufferGeometry, m: THREE.Matrix4, tint: number, shade: (y: number) => number = () => 1): void {
-    const g = g0.index ? g0.toNonIndexed() : g0;
-    g.applyMatrix4(m).translate(0, 0, this.offsetZ);
-    const pos = g.getAttribute('position');
-    const nor = g.getAttribute('normal');
-    const uv = new Float32Array(pos.count * 2);
-    const col = new Float32Array(pos.count * 3);
-    this.color.setHex(tint);
-    for (let i = 0; i < pos.count; i += 1) {
-      const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
-      const [ax, ay, az] = [Math.abs(nor.getX(i)), Math.abs(nor.getY(i)), Math.abs(nor.getZ(i))];
-      // 面の向きに合わせて、m 単位でそのまま貼る（屋根は流れの向きに沿わせる）
-      if (ay > 0.9) uv.set([x, z], i * 2);
-      else if (ax > az) uv.set([z, y / Math.max(0.35, Math.sqrt(1 - ay * ay))], i * 2);
-      else uv.set([x, y / Math.max(0.35, Math.sqrt(1 - ay * ay))], i * 2);
-      const s = shade(y - GROUND);
-      col.set([this.color.r * s, this.color.g * s, this.color.b * s], i * 3);
-    }
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const list = this.bins.get(mat) ?? [];
-    list.push(g);
-    this.bins.set(mat, list);
-  }
-
-  box(mat: MatName, x: number, y: number, z: number, w: number, h: number, d: number, tint: number, shade?: (y: number) => number): void {
-    this.add(mat, new THREE.BoxGeometry(w, h, d, 1, Math.max(1, Math.min(8, Math.ceil(h / 0.8))), 1), new THREE.Matrix4().makeTranslation(x, GROUND + y + h / 2, z), tint, shade);
-  }
-
-  build(materials: ReturnType<typeof createStreetMaterials>): THREE.Group {
-    const group = new THREE.Group();
-    for (const [name, list] of this.bins) group.add(new THREE.Mesh(mergeGeometries(list), materials[name]));
-    return group;
-  }
-}
-
-const ss = (lo: number, hi: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - lo) / (hi - lo)));
-  return t * t * (3 - 2 * t);
-};
-/** 壁の足もとと軒下を暗くする。 */
-const wallShade =
-  (top: number) =>
-  (y: number): number =>
-    (0.42 + 0.58 * ss(0, 1.5, y)) * (1 - 0.5 * ss(top - 1.1, top, y));
-
 interface Pane {
   readonly m: THREE.Matrix4;
   /** 灯がともる時刻。Infinity ならともらない。 */
@@ -121,6 +68,8 @@ export class Street {
   private envTarget: THREE.WebGLRenderTarget | null = null;
   private envAt = -1;
   private readonly back = new THREE.DirectionalLight(0xffffff, 1);
+  private readonly place = new THREE.Matrix4();
+  private readonly park: Park;
   private readonly panes: Pane[] = [];
   private paneMesh!: THREE.InstancedMesh;
   private readonly bulbs: { sprite: THREE.Sprite; light: THREE.PointLight | null; globe: THREE.MeshBasicMaterial | null; at: number; power: number; flicker: boolean }[] = [];
@@ -140,24 +89,28 @@ export class Street {
     const { scene, renderer, camera, ground, sun } = view;
     const r = rng(41);
     const mats = createStreetMaterials();
-    const heap = new Heap();
+    const heap = new Heap(GROUND);
     const glow = glowTexture();
     const wires: number[] = [];
 
     ground.visible = false;
-    heap.offsetZ = HALL.cz;
+    heap.place.makeTranslation(0, 0, HALL.cz);
     this.buildHall(heap, r);
-    heap.offsetZ = 0;
+    heap.place.identity();
     this.buildShops(heap, r, wires);
+    this.buildFrontage(heap, r);
+    this.buildCorners(heap, r);
     this.buildPoles(heap, r, wires, glow);
     this.buildBackdrop(heap, r);
 
-    // 舗装。両端の側溝と、店の前の犬走り
+    // 舗装。商店街と、公園の前の道
     const len = FAR_END - NEAR_END;
     const mid = (FAR_END + NEAR_END) / 2;
-    heap.add('asphalt', new THREE.PlaneGeometry(HALF * 2, len + 30, 12, 60).rotateX(-Math.PI / 2), new THREE.Matrix4().makeTranslation(0, GROUND, mid), 0xb9b6b4);
+    heap.add('asphalt', new THREE.PlaneGeometry(HALF * 2, len + 2).rotateX(-Math.PI / 2), new THREE.Matrix4().makeTranslation(0, GROUND, mid), 0xb9b6b4);
     heap.add('asphalt', new THREE.PlaneGeometry(60, 9).rotateX(-Math.PI / 2), new THREE.Matrix4().makeTranslation(0, GROUND - 0.004, FAR_END + 1), 0xa9a6a4);
+    heap.add('asphalt', new THREE.PlaneGeometry(190, NEAR_END - PARK.far).rotateX(-Math.PI / 2), new THREE.Matrix4().makeTranslation(0, GROUND + 0.003, (NEAR_END + PARK.far) / 2), 0xa9a6a4);
     for (const s of [-1, 1]) heap.box('plaster', s * (HALF - 0.32), 0, mid, 0.5, 0.05, len, 0x8f8b86);
+    this.park = new Park(this.root, heap, mats, GROUND, r, glow);
     this.root.add(heap.build(mats));
 
     this.addPanes();
@@ -166,9 +119,9 @@ export class Street {
     this.addVending(glow);
 
     // 水たまり。路面のくぼみだけが、空と灯を映す
-    this.puddle = new Reflector(new THREE.PlaneGeometry(HALF * 2 - 0.9, len), { textureWidth: 1024, textureHeight: 1024, clipBias: 0.002, multisample: 0, shader: PUDDLE });
+    this.puddle = new Reflector(new THREE.PlaneGeometry(PARK.half * 2, NEAR_END - PARK.near), { textureWidth: 1024, textureHeight: 1024, clipBias: 0.002, multisample: 0, shader: PUDDLE });
     this.puddle.rotation.x = -Math.PI / 2;
-    this.puddle.position.set(0, GROUND + 0.012, mid);
+    this.puddle.position.set(0, GROUND + 0.02, (NEAR_END + PARK.near) / 2);
     const pm = this.puddle.material as THREE.ShaderMaterial;
     pm.transparent = true;
     pm.depthWrite = false;
@@ -208,7 +161,7 @@ export class Street {
   // ---- 形 ----
 
   private pane(x: number, y: number, z: number, w: number, h: number, yaw: number, at = Infinity, color = 0xffc47a): void {
-    this.panes.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, GROUND + y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(w, h, 1)), at, color });
+    this.panes.push({ m: this.place.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(x, GROUND + y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(w, h, 1))), at, color });
   }
 
   private buildHall(heap: Heap, r: () => number): void {
@@ -251,32 +204,70 @@ export class Street {
     let shop = 0;
     for (const side of [-1, 1]) {
       let z = FAR_END - 3.5;
-      let k = 0;
       while (z > NEAR_END) {
-        const w = 5.2 + 2.8 * r();
+        // 公園に出る角で、ちょうど終わらせる
+        const left = z - NEAR_END;
+        const w = left < 9.5 ? left : 5.2 + 2.8 * r();
         const cz = z - w / 2;
-        // 右の手前寄りの 1 区画は、取り壊した空き地
-        const lot = (side === 1 && k === 7) || (side === -1 && k === 4);
         z -= w + (r() < 0.3 ? 0.5 : 0.06);
-        k += 1;
-        if (lot) {
-          this.vacantLot(heap, side, cz, w, r);
-          continue;
-        }
         this.shop(heap, side, cz, w, pick(['plaster', 'plaster', 'tin', 'wood'] as const), shop, r);
         shop += 1;
       }
     }
     // 通りに渡した、飾りの外れたワイヤー
-    for (const wz of [-34, -58, -80]) sag(wires, [-HALF, GROUND + 6.1, wz], [HALF, GROUND + 5.9, wz + 1.5], 0.55);
+    for (const wz of [-24, -39]) sag(wires, [-HALF, GROUND + 6.1, wz], [HALF, GROUND + 5.9, wz + 1.5], 0.55);
   }
 
-  private vacantLot(heap: Heap, side: number, cz: number, w: number, r: () => number): void {
-    heap.add('asphalt', new THREE.PlaneGeometry(10, w).rotateX(-Math.PI / 2), new THREE.Matrix4().makeTranslation(side * (HALF + 5), GROUND + 0.01, cz), 0x8f8468);
-    // 杭と針金、立て看板
-    for (let k = 0; k <= 4; k += 1) heap.box('wood', side * (HALF + 0.15), 0, cz + (k / 4 - 0.5) * (w - 0.3), 0.09, 0.95 + 0.15 * r(), 0.09, 0x8a7a68);
-    // 隣の家の、トタンでふさいだ壁が見える
-    heap.box('tin', side * (HALF + 10), 0, cz, 0.2, 5.4, w + 2, 0x8f9a98, wallShade(6));
+  /** 商店街の角の 2 軒の、公園に向いた側面。 */
+  private buildCorners(heap: Heap, r: () => number): void {
+    const z = NEAR_END - 0.02;
+    for (const side of [-1, 1]) {
+      const x0 = side * HALF;
+      const at = (d: number): number => x0 + side * d;
+      for (const [d, y, w, h] of side > 0 ? ([[2.2, 4.3, 1.5, 1.1], [6.6, 4.3, 1.5, 1.1], [7.3, 1.5, 0.9, 0.9]] as const) : ([[3, 4.6, 1.6, 1.2], [5.2, 4.6, 1.6, 1.2], [2.1, 1.6, 1.1, 0.9]] as const)) {
+        this.pane(at(d), y, z - 0.03, w, h, Math.PI, side < 0 && d === 5.2 ? 0.3 : Infinity, 0xffa95c);
+        heap.box('plain', at(d), y - h / 2, z - 0.05, 0.05, h, 0.05, 0x6d675f);
+        heap.box('plain', at(d), y - h / 2 - 0.09, z - 0.09, w + 0.2, 0.08, 0.2, 0x6f675d);
+        heap.box('tin', at(d), y + h / 2 + 0.08, z - 0.22, w + 0.3, 0.05, 0.46, 0x7f7a74, () => 0.8);
+      }
+      // 勝手口、樋、室外機、メーター
+      heap.box('wood', at(4.6), 0, z - 0.04, 0.95, 2.05, 0.08, 0x6b5a4a);
+      heap.box('tin', at(4.6), 2.2, z - 0.4, 1.7, 0.05, 0.8, 0x857f76, () => 0.8);
+      heap.box('plain', at(8.7), 0, z - 0.09, 0.09, 5.2, 0.09, 0x6d6460);
+      heap.box('plain', at(6), 0.1, z - 0.3, 0.85, 0.6, 0.34, 0x9c988c, (y) => 0.55 + 0.45 * ss(0, 0.7, y));
+      heap.box('plain', at(3.6), 1.4, z - 0.09, 0.34, 0.5, 0.16, 0x9a958a);
+      // 壁に残った、色あせた看板
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(side > 0 ? 3.1 : 2.7, 0.72), new THREE.MeshStandardMaterial({ map: signTexture(side > 0 ? 'たばこ' : '写真現像', SIGN_BG[side > 0 ? 5 : 1]!, SIGN_INK[side > 0 ? 0 : 2]!, false, 140 + side), roughness: 0.85 }));
+      sign.position.set(at(side > 0 ? 2 : 5.9), GROUND + 3.05, z - 0.06);
+      sign.rotation.set(0, Math.PI, 0.012 * (r() - 0.5));
+      this.root.add(sign);
+    }
+  }
+
+  /** 公園に面した道沿いの店。通りの店を 90° 回して並べる。 */
+  private buildFrontage(heap: Heap, r: () => number): void {
+    const place = new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(0, 0, NEAR_END - HALF + 0.4);
+    heap.place.copy(place);
+    this.place.copy(place);
+    let n = 5;
+    for (const side of [-1, 1]) {
+      let x = HALF + 9.6;
+      while (x < 74) {
+        const w = 5.4 + 3 * r();
+        this.shop(heap, 1, side * (x + w / 2), w, (['plaster', 'tin', 'wood'] as const)[Math.floor(r() * 3)]!, n, r);
+        x += w + (r() < 0.3 ? 1.2 : 0.1);
+        n += 1;
+      }
+    }
+    heap.place.identity();
+    this.place.identity();
+  }
+
+  /** 部品を、いまの置き場所の変換つきで足す。 */
+  private put(o: THREE.Object3D): void {
+    o.updateMatrix();
+    o.applyMatrix4(this.place);
+    this.root.add(o);
   }
 
   private shop(heap: Heap, side: number, cz: number, w: number, mat: 'plaster' | 'tin' | 'wood', n: number, r: () => number): void {
@@ -333,7 +324,7 @@ export class Street {
       heap.box('wood', out(-0.28), 0, cz, 0.08, 0.6, inner, 0x6b5a4a, shade);
       heap.box('wood', out(-0.12), 2.35, cz, 0.3, 0.4, inner, 0x6b5a4a, () => 0.6);
       const cols = Math.round(inner / 1.1);
-      const lit = kind > 0.93 && cz < -40 ? 0.12 : Infinity;
+      const lit = kind > 0.93 && this.place.elements[0] === 1 ? 0.12 : Infinity;
       for (let q = 0; q < cols; q += 1) {
         const pz = cz + ((q + 0.5) / cols - 0.5) * inner;
         this.pane(out(-0.2), 1.47, pz, inner / cols - 0.08, 1.72, yaw, lit, 0xf59a4e);
@@ -349,7 +340,7 @@ export class Street {
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(sw, 0.72), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }));
       sign.position.set(out(0.24), GROUND + 3.22, cz);
       sign.rotation.set(0, yaw, (r() - 0.5) * (r() < 0.25 ? 0.05 : 0.008), 'YXZ');
-      this.root.add(sign);
+      this.put(sign);
       heap.box('plain', out(0.11), 2.85, cz, 0.22, 0.74, sw + 0.02, 0x5f5a55);
       // 通りに突き出した縦の看板
       if (r() < 0.55) {
@@ -359,7 +350,7 @@ export class Street {
           const p = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 2.1), m);
           p.position.set(out(0.52), GROUND + 4.95, cz - w * 0.3 + (s ? -0.06 : 0.06));
           p.rotation.y = s;
-          this.root.add(p);
+          this.put(p);
         }
         heap.box('plain', out(0.52), 3.88, cz - w * 0.3, 0.6, 2.14, 0.11, 0x5e4a3e);
       }
@@ -411,7 +402,7 @@ export class Street {
 
   private buildPoles(heap: Heap, r: () => number, wires: number[], glow: THREE.Texture): void {
     const px = -(HALF - 0.45);
-    const zs = [-20, -47, -73, -101, -128];
+    const zs = [-20, -44];
     const cyl = (x: number, y: number, z: number, rad: number, h: number, tint: number): void =>
       heap.add('plain', new THREE.CylinderGeometry(rad * 0.8, rad, h, 10, 5), new THREE.Matrix4().makeTranslation(x, GROUND + y + h / 2, z), tint, (q) => 0.6 + 0.4 * ss(0, 1.4, q));
     zs.forEach((z, i) => {
@@ -426,19 +417,30 @@ export class Street {
       // 家への引き込み線
       for (let k = 0; k < 4; k += 1) sag(wires, [px + 0.3, GROUND + 6.4, z], [(r() < 0.6 ? 1 : -1) * HALF, GROUND + 5 + r(), z + (r() - 0.5) * 22], 0.4);
     });
+    // 公園の前の道に沿った電柱と電線
+    const row = [-62, -33, -9.5, 19, 47, 75];
+    row.forEach((x, i) => {
+      const z = NEAR_END - 1.4;
+      cyl(x, 0, z, 0.16, 9.6, 0x8d8a84);
+      for (const [y, l] of [[8.9, 1.9], [8.2, 1.5]] as const) heap.box('plain', x, y, z, 0.09, 0.09, l, 0x5d5a57);
+      if (i % 2 === 0) cyl(x, 6.9, z - 0.4, 0.24, 0.85, 0x7d8182);
+      const next = row[i + 1];
+      if (next !== undefined) for (const [dz, y, d] of [[-0.8, 9, 0.8], [0.1, 9, 0.7], [0.85, 9, 0.9], [-0.6, 8.3, 1], [0, 6.4, 1.1], [0.05, 6.15, 1.35]] as const) sag(wires, [x, GROUND + y, z + dz], [next, GROUND + y, z + dz], d);
+    });
+    sag(wires, [-9.5, GROUND + 9, NEAR_END - 1.4], [px, GROUND + 9, -44], 0.3);
     // すずらん灯。ともるのは 1 本だけで、もう 1 本は切れかけている
-    [-28, -50, -66, -84].forEach((z, i) => {
+    [-20, -30, -40, -47].forEach((z, i) => {
       const x = (i % 2 ? -1 : 1) * (HALF - 0.4);
       const d = -Math.sign(x);
       cyl(x, 0, z, 0.07, 4.1, 0x4c5a55);
       heap.box('plain', x + d * 0.35, 4.05, z, 0.8, 0.05, 0.05, 0x4c5a55);
       for (const [gx, gy] of [[d * 0.72, 3.86], [d * 0.12, 4.3]] as const) {
-        const on = i === 1 || i === 2;
+        const on = i === 3 || i === 2;
         const globe = new THREE.MeshBasicMaterial({ color: 0x8b8a84 });
         const m = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), on ? globe : new THREE.MeshStandardMaterial({ color: 0x9c9a92, roughness: 0.4 }));
         m.position.set(x + gx, GROUND + gy, z);
         this.root.add(m);
-        if (on) this.bulb(x + gx, GROUND + gy, z, 0xffc98a, 2.6, i === 1 ? 0.22 : 0.38, gx === d * 0.72 ? 9 : 0, glow, globe, i === 2);
+        if (on) this.bulb(x + gx, GROUND + gy, z, 0xffc98a, 2.6, i === 3 ? 0.22 : 0.38, gx === d * 0.72 ? 9 : 0, glow, globe, i === 2);
       }
     });
   }
@@ -458,15 +460,19 @@ export class Street {
   }
 
   private addVending(glow: THREE.Texture): void {
-    const z = -71;
-    const x = HALF - 0.55;
+    const z = 0;
+    const x = 0;
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.83, 1.05), new THREE.MeshStandardMaterial({ color: 0x6b4640, roughness: 0.7 }));
     box.position.set(x, GROUND + 0.93, z);
     const front = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 1.74), new THREE.MeshBasicMaterial({ map: vendingTexture(), color: 0xf2f6f4 }));
     front.position.set(x - 0.381, GROUND + 0.94, z);
     front.rotation.y = -Math.PI / 2;
-    this.root.add(box, front);
-    this.bulb(x - 0.6, GROUND + 1.25, z, 0xcfe6ea, 3.4, -1, 5, glow, null, false);
+    // 道の向こう側、店の前に立つ
+    const g = new THREE.Group().add(box, front);
+    g.rotation.y = -Math.PI / 2;
+    g.position.set(17.5, 0, NEAR_END - 0.1);
+    this.root.add(g);
+    this.bulb(17.5, GROUND + 1.25, NEAR_END - 0.8, 0xcfe6ea, 3.4, -1, 5, glow, null, false);
   }
 
   private buildBackdrop(heap: Heap, r: () => number): void {
@@ -476,6 +482,8 @@ export class Street {
       const x = s * (18 + 120 * r());
       const z = -150 + 330 * r();
       if (Math.abs(x) < 22 && Math.abs(z) < 20) continue;
+      // 公園と、その前の店
+      if ((z < NEAR_END + 14 && Math.abs(x) < PARK.half + 6) || (z < NEAR_END + 14 && z > NEAR_END - 14)) continue;
       const w = 7 + 5 * r();
       const h = 3.2 + 3 * r();
       heap.box('plaster', x, 0, z, 8, h, w, 0x7d776e, wallShade(h));
@@ -520,13 +528,13 @@ export class Street {
       const s = r() < 0.5 ? -1 : 1;
       spots.push([s * (HALF - 0.05 - 0.28 * r()), GROUND, NEAR_END + (FAR_END - NEAR_END) * r(), 0.16 + 0.42 * r() * r()]);
     }
-    for (let k = 0; k < 260; k += 1) spots.push([-(HALF + 0.3 + 8 * r()), GROUND, -47 + (r() - 0.5) * 9, 0.4 + 0.75 * r()], [HALF + 0.3 + 8 * r(), GROUND, -65 + (r() - 0.5) * 9, 0.4 + 0.75 * r()]);
+    for (const [x, z, s] of this.park.weeds) spots.push([x, GROUND, z, s]);
     for (let k = 0; k < 50; k += 1) spots.push([(r() - 0.5) * 22, -PLINTH, HALL.cz - HALL.z / 2 + 0.3 + r() * 0.6, 0.12 + 0.2 * r()]);
     const mesh = new THREE.InstancedMesh(cross, new THREE.MeshStandardMaterial({ map: grassTexture(), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 1 }), spots.length);
     const c = new THREE.Color();
     spots.forEach(([x, y, z, s], i) => {
       mesh.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.02, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r() * 6, 0)), new THREE.Vector3(s * 1.2, s * (0.8 + 0.5 * r()), s * 1.2)));
-      mesh.setColorAt(i, c.setHSL(0.13 + 0.06 * r(), 0.28, 0.4 + 0.2 * r()));
+      mesh.setColorAt(i, c.setHSL(0.14 + 0.1 * r(), 0.24, 0.28 + 0.2 * r()));
     });
     mesh.frustumCulled = false;
     this.root.add(mesh);
@@ -556,7 +564,7 @@ export class Street {
     for (const k of ['zenith', 'mid', 'horizon', 'glow', 'cloud'] as const) (un[k]!.value as THREE.Color).copy(col(k)).convertLinearToSRGB();
     un['glowAmount']!.value = num('glowAmount');
     un['stars']!.value = num('stars');
-    scene.fog = new THREE.FogExp2(col('fog').multiplyScalar(this.indoors ? 0.8 : 1), this.indoors ? 0.0034 : 0.0056);
+    scene.fog = new THREE.FogExp2(col('fog').multiplyScalar(this.indoors ? 0.8 : 1), this.indoors ? 0.0034 : 0.0105);
     this.hills.forEach((m, k) => m.color.copy(col('horizon')).lerp(col('mid'), 0.55).lerp(col('zenith'), 0.6 - 0.2 * k).multiplyScalar(0.62 + 0.14 * k).lerp(col('fog'), 0.3 + 0.12 * k));
     renderer.toneMappingExposure = num('exposure');
     hemisphere.color.copy(col('mid')).lerp(col('zenith'), 0.35);
@@ -609,18 +617,13 @@ export class Street {
       s.scale.setScalar(2 + 11 * f);
       (s.material as THREE.SpriteMaterial).opacity = 0.34 * Math.sin(Math.PI * f) * (1 - 0.6 * this.u);
     });
+    this.park.update(t, dt, this.u);
     this.lampNow += (this.lamp - this.lampNow) * Math.min(1, dt * 1.5);
     (this.lampSprite.material as THREE.SpriteMaterial).opacity = this.indoors ? 0 : this.lampNow * 0.8;
     this.lampLight.intensity = this.indoors ? 0 : this.lampNow * 9;
     // 機械に寄っている間は、映り込みを描かない
     this.puddle.visible = !this.indoors;
   }
-}
-
-function sag(out: number[], a: readonly [number, number, number], b: readonly [number, number, number], depth: number): void {
-  const n = 14;
-  const p = (u: number): [number, number, number] => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - depth * 4 * u * (1 - u), a[2] + (b[2] - a[2]) * u];
-  for (let k = 0; k < n; k += 1) out.push(...p(k / n), ...p((k + 1) / n));
 }
 
 /** 窓ガラス。桟と、うっすらしたカーテン。 */
@@ -649,6 +652,7 @@ const NOISE = `
   float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int k = 0; k < 5; k++) { s += a * vnoise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }`;
 
 /** 路面のくぼみにたまった水。低い角度で見るほどよく映る。 */
+const HOLLOWS = PARK.hollows.map(([x, z]) => `rut += 0.17 * exp(-pow(length((vPos.xz - vec2(${x.toFixed(2)}, ${z.toFixed(2)})) * vec2(0.8, 1.0)) / 0.62, 2.0));`).join('\n      ');
 const PUDDLE = {
   name: 'Puddle',
   uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null } },
@@ -658,8 +662,11 @@ const PUDDLE = {
   fragmentShader: `
     uniform vec3 color; uniform sampler2D tDiffuse; varying vec4 vUv; varying vec3 vPos; ${NOISE}
     void main(){
-      float n = fbm(vPos.xz * vec2(0.62, 0.3));
-      float rut = 0.1 * exp(-pow((abs(vPos.x) - 1.5) / 0.55, 2.0));
+      float road = step(PARK_FAR, vPos.z);
+      float n = fbm(vPos.xz * vec2(0.34, 0.27) + 4.0) - 0.05 * road;
+      // ブランコの下と滑り台の先は、足でえぐれて水がたまる
+      float rut = 0.0;
+      HOLLOWS
       float deep = smoothstep(0.5, 0.57, n + rut);
       float damp = smoothstep(0.36, 0.56, n + rut);
       vec2 wob = (vec2(vnoise(vPos.xz * 9.0), vnoise(vPos.xz * 9.0 + 31.0)) - 0.5);
@@ -668,10 +675,14 @@ const PUDDLE = {
       float fres = 0.04 + 0.96 * pow(1.0 - clamp(V.y, 0.0, 1.0), 5.0);
       vec3 c = texture2DProj(tDiffuse, uv).rgb;
       float k = deep * clamp(fres * 1.25 + 0.12, 0.0, 0.92) + (1.0 - deep) * damp * fres * 0.3;
-      gl_FragColor = vec4(c * 0.92, k);
+      // 縁の湿った土は、暗く沈める
+      float wet = (1.0 - deep) * damp * 0.34;
+      gl_FragColor = vec4(c * 0.92 * k / max(k + wet, 1e-3), clamp(k + wet, 0.0, 0.96));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
-    }`,
+    }`
+    .replace('HOLLOWS', HOLLOWS)
+    .replace('PARK_FAR', PARK.far.toFixed(1)),
 };
 
 function skyMaterial(): THREE.ShaderMaterial {

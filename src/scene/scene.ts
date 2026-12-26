@@ -78,13 +78,16 @@ const smoothstep = (lo: number, hi: number, x: number): number => {
 };
 
 export class SirenScene {
-  private readonly renderer: THREE.WebGLRenderer;
-  private readonly scene = new THREE.Scene();
-  private readonly camera: THREE.PerspectiveCamera;
-  private readonly controls: OrbitControls;
-  private readonly materials: Materials;
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera: THREE.PerspectiveCamera;
+  readonly controls: OrbitControls;
+  readonly materials: Materials;
   private readonly sectionPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-  private readonly sun: THREE.DirectionalLight;
+  readonly sun: THREE.DirectionalLight;
+  readonly hemisphere = new THREE.HemisphereLight(0xe8f0ff, 0x8a8478, 0.45);
+  /** 機械を置く床。公開用ページでは屋上に置き換える。 */
+  readonly ground: THREE.Mesh;
   private machineGroup = new THREE.Group();
   private sirens: SirenParts[] = [];
   private blurMaterials: THREE.MeshStandardMaterial[] = [];
@@ -124,7 +127,7 @@ export class SirenScene {
     this.controls.maxDistance = 14;
     this.controls.maxPolarAngle = Math.PI * 0.495;
 
-    this.scene.add(new THREE.HemisphereLight(0xe8f0ff, 0x8a8478, 0.45));
+    this.scene.add(this.hemisphere);
     this.sun = new THREE.DirectionalLight(0xfff4e2, 2.0);
     this.sun.position.set(2.5, 5, -4);
     this.sun.castShadow = true;
@@ -135,10 +138,10 @@ export class SirenScene {
     this.scene.add(this.sun.target);
 
     this.materials = createMaterials();
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), this.materials.floor);
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    this.scene.add(ground);
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), this.materials.floor);
+    this.ground.rotation.x = -Math.PI / 2;
+    this.ground.receiveShadow = true;
+    this.scene.add(this.ground);
 
     this.scene.add(this.machineGroup);
     this.resize();

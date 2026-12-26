@@ -1,0 +1,60 @@
+<h1>ミュージックサイレン再現</h1>
+<p><small>個人の趣味プロジェクト。非公式で、ヤマハとは無関係です。</small></p>
+
+<fieldset>
+  <legend>機械</legend>
+  <label>機種 <select id="preset"></select></label>
+  <label>電源 <select id="supply"><option value="60">60 Hz</option><option value="50">50 Hz</option></select></label>
+</fieldset>
+
+<fieldset>
+  <legend>運転</legend>
+  <label>曲 <select id="song"></select></label>
+  <button id="auto">AUT（自動演奏）</button>
+  <button id="start">START（HAND）</button>
+  <button id="stop" disabled>STOP</button>
+  <span id="readout">停止中</span>
+</fieldset>
+
+<fieldset>
+  <legend>デバッグ</legend>
+  <button id="snap-steady" title="モーターを一瞬で定常回転にする。AUT の起動待ち中なら、すぐ演奏に入る">即時定常 100%</button>
+  <button id="snap-stop" title="回転を 0 にし、全カバーを閉じ、AUT も止める">即時停止</button>
+</fieldset>
+
+<fieldset>
+  <legend>鍵盤（押している間だけ開閉カバーが開く。キーボードは低い音から A S D F G H J K L ; ' ]）</legend>
+  <div id="keys"></div>
+</fieldset>
+
+<fieldset>
+  <legend>音の調整</legend>
+  <details>
+    <summary>パラメータを開く（鳴らしながら動かせる）</summary>
+    <div id="tuning"></div>
+  </details>
+</fieldset>
+
+<fieldset>
+  <legend>3D（ドラッグで回転、ホイールで拡大）</legend>
+  <label><input type="checkbox" id="building" /> 建屋を表示</label>
+  <label><input type="checkbox" id="seethrough" /> サイレン本体を透かす</label>
+  <label><input type="checkbox" id="housings" /> マグネットカバー・ブレーキカバー・歯車箱を外す</label>
+  <label><input type="checkbox" id="weathering" checked /> 錆・汚れ</label>
+  <label><input type="checkbox" id="section" /> 断面</label>
+  <button id="view-cam" title="機械の手前に置いた音曲カム装置に寄る。AUT の間、曲に合わせて回る">音曲カム装置を見る</button>
+  <button id="view-machine">全体に戻る</button>
+  <canvas id="view" style="display:block; width:100%; aspect-ratio: 16/9; border-radius: 6px; margin-top: 0.5rem;"></canvas>
+</fieldset>
+
+<details>
+  <summary>配列表の公称値（機構モデルから再現）</summary>
+  <div id="tables"></div>
+</details>
+
+<footer>
+  <h2>クレジット</h2>
+  <p>個人の趣味による非営利のプロジェクトです。非公式で、ヤマハ株式会社とは関係ありません。「ヤマハ」「YAMAHA」はヤマハ株式会社の商標です。</p>
+  <p>資料の提供と機構についての助言：<a href="https://sites.google.com/view/ymsha" rel="noopener">YMSHA（Yamaha Music Siren Historical Association）</a></p>
+  <p>3D 描画：<a href="https://threejs.org/" rel="noopener">three.js</a>（MIT License, Copyright © 2010-2026 three.js authors）</p>
+</footer>

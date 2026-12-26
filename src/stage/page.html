@@ -1,0 +1,37 @@
+<canvas id="view" aria-label="街の屋上にあるミュージックサイレンの3D。ドラッグで見回せます"></canvas>
+<div id="shade"></div>
+<header>
+  <h1>ミュージックサイレン</h1>
+  <p>屋上のサイレンが、街じゅうに曲を届けていたころの音。機械のしくみから計算で鳴らしています。</p>
+</header>
+<div id="lyrics" aria-live="off"></div>
+<aside id="trial">
+  <div role="group" aria-label="歌詞の見せ方"><b>歌詞</b><span id="lyric-styles"></span></div>
+  <div role="group" aria-label="街並みの方向性"><b>街並み</b><span id="looks"></span></div>
+</aside>
+<section id="deck">
+  <div id="songs" role="group" aria-label="曲"></div>
+  <div id="run">
+    <button id="play" class="main">鳴らす</button>
+    <button id="skip" hidden>起動を待たずに演奏へ</button>
+    <span id="status" role="status"></span>
+  </div>
+  <div id="views" role="group" aria-label="聴く場所"></div>
+  <label id="vol">音量 <input id="volume" type="range" min="0" max="100" value="70" /></label>
+  <button id="about-open">解説</button>
+</section>
+<dialog id="about">
+  <button id="about-close" aria-label="解説を閉じる">閉じる</button>
+  <h2>ミュージックサイレンとは</h2>
+  <p>ヤマハ（当時は日本楽器製造）が作った、音階の出るサイレンです。羽根車を回して空気を切り、窓を開け閉めして曲を奏でます。スピーカーは使いません。ここで鳴るのは、三重県伊賀市に残る1982年製の8音機をもとにしたモデルです。</p>
+  <h2>音のしくみ</h2>
+  <p>1台のモーターが8つの羽根車をまとめて回します。音の高さは「窓の数×1秒あたりの回転数」で決まるので、回り始めと止まり際には、すべての音がそろって滑ります。音も3Dも、同じ機械の状態から計算しています。聴く場所を離すと、空気に高い音が吸われ、街の反響が混じります。</p>
+  <h2>街並み</h2>
+  <p>盆地の城下町を思わせる架空の街です。実在の街の再現ではありません。</p>
+  <h2>曲と歌詞</h2>
+  <p>家路：A. ドヴォルザーク作曲、野上彰作詞。ふるさと：岡野貞一作曲、高野辰之作詞。子守唄：J. ブラームス作曲、原詩はドイツ民謡詩集『少年の魔法の角笛』より、訳はこのサイトの直訳。編曲は8音機のための自作です。</p>
+  <h2>クレジット</h2>
+  <p>個人の趣味による非営利のプロジェクトです。非公式で、ヤマハ株式会社とは関係ありません。「ヤマハ」「YAMAHA」はヤマハ株式会社の商標です。</p>
+  <p>資料の提供と機構についての助言：<a href="https://sites.google.com/view/ymsha" rel="noopener">YMSHA（Yamaha Music Siren Historical Association）</a><br />3D描画：<a href="https://threejs.org/" rel="noopener">three.js</a>（MIT License, Copyright © 2010-2026 three.js authors）</p>
+  <p><a id="to-playground" href="#playground">検証用のページ（鍵盤・機種・音の調整）</a></p>
+</dialog>

@@ -13,6 +13,7 @@ export class AudioEngine {
   private constructor(
     private readonly context: AudioContext,
     private readonly node: AudioWorkletNode,
+    private readonly volume: GainNode,
   ) {}
 
   /** ユーザー操作のあとに呼ぶこと（自動再生の制限）。 */
@@ -20,12 +21,18 @@ export class AudioEngine {
     const context = new AudioContext({ latencyHint: 'interactive' });
     await context.audioWorklet.addModule(processorUrl);
     const node = new AudioWorkletNode(context, 'music-siren', { numberOfInputs: 0, outputChannelCount: [1] });
-    node.connect(context.destination);
-    return new AudioEngine(context, node);
+    const volume = context.createGain();
+    node.connect(volume).connect(context.destination);
+    return new AudioEngine(context, node, volume);
   }
 
   async resume(): Promise<void> {
     if (this.context.state !== 'running') await this.context.resume();
+  }
+
+  /** 出力の音量（0〜1）。合成には関わらない。 */
+  setVolume(gain: number): void {
+    this.volume.gain.setTargetAtTime(gain, this.context.currentTime, 0.03);
   }
 
   setMachine(machine: Machine, nominalRps: number): void {

@@ -35,6 +35,47 @@ export class AudioEngine {
     this.volume.gain.setTargetAtTime(gain, this.context.currentTime, 0.03);
   }
 
+  /** 風の音を足す。サイレンとは別の経路で、音量のつまみだけを共有する。 */
+  addWind(level: number): void {
+    const { context } = this;
+    const sec = 11;
+    const buffer = context.createBuffer(1, sec * context.sampleRate, context.sampleRate);
+    const d = buffer.getChannelData(0);
+    // 褐色雑音。前後の端をなだらかにつないで、つなぎ目の音を消す
+    let v = 0;
+    for (let i = 0; i < d.length; i += 1) d[i] = v = 0.995 * v + 0.05 * (Math.random() * 2 - 1);
+    const fade = context.sampleRate;
+    for (let i = 0; i < fade; i += 1) {
+      const u = i / fade;
+      d[i] = d[i]! * Math.sqrt(u) + d[d.length - fade + i]! * Math.sqrt(1 - u);
+    }
+    const src = context.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    src.loopEnd = sec - 1;
+    const band = context.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = 330;
+    band.Q.value = 0.5;
+    const gain = context.createGain();
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(level, context.currentTime, 2.5);
+    // 周期の合わない遅いうねりを重ねて、息をつかせる
+    for (const [hz, pitch, amount] of [[0.071, 90, 0.38], [0.193, 60, 0.24]] as const) {
+      const lfo = context.createOscillator();
+      lfo.frequency.value = hz;
+      const toPitch = context.createGain();
+      toPitch.gain.value = pitch;
+      const toGain = context.createGain();
+      toGain.gain.value = level * amount;
+      lfo.connect(toPitch).connect(band.frequency);
+      lfo.connect(toGain).connect(gain.gain);
+      lfo.start();
+    }
+    src.connect(band).connect(gain).connect(this.volume);
+    src.start();
+  }
+
   setMachine(machine: Machine, nominalRps: number): void {
     const msg: ProcessorMessage = {
       type: 'config',

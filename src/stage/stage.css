@@ -1,85 +1,47 @@
-:root { color-scheme: dark; --ink: #fff8ec; --panel: rgb(22 18 32 / .62); --line: rgb(255 248 236 / .26); --on: #ffcf7a; --serif: 'Shippori Mincho B1', 'Hiragino Mincho ProN', 'Yu Mincho', serif; }
+:root { color-scheme: dark; --ink: #e9e2d8; --paper: #e8e1d4; --line: rgb(233 226 216 / .28); --serif: 'Shippori Mincho B1', 'Hiragino Mincho ProN', 'Yu Mincho', serif; }
 * { box-sizing: border-box; min-width: 0; }
 html, body { height: 100%; margin: 0; overflow: hidden; }
-body { background: #35436f; color: var(--ink); font: 500 15px/1.6 'Zen Kaku Gothic New', 'Hiragino Sans', 'Noto Sans JP', sans-serif; }
+body { background: #15171d; color: var(--ink); font: 500 15px/1.6 'Zen Kaku Gothic New', 'Hiragino Sans', 'Noto Sans JP', sans-serif; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
-#shade { position: fixed; inset: 0; pointer-events: none; background: linear-gradient(rgb(20 14 32 / .5), transparent 26%, transparent 66%, rgb(20 14 32 / .62)); }
-header { position: fixed; top: 0; left: 0; padding: clamp(14px, 3vw, 30px); pointer-events: none; max-width: 30rem; transition: opacity .8s; text-shadow: 0 1px 12px rgb(20 14 32 / .7); }
-h1 { font: 700 clamp(26px, 4.2vw, 46px)/1.1 var(--serif); margin: 0; white-space: nowrap; }
-header p { margin: .7em 0 0; line-height: 1.75; transition: opacity .8s; }
-.playing header p { opacity: 0; }
+#shade, #grain, #veil { position: fixed; inset: 0; pointer-events: none; }
+#shade { background: radial-gradient(ellipse 78% 74% at 50% 46%, transparent 42%, rgb(9 9 14 / .58)), linear-gradient(transparent 68%, rgb(9 9 14 / .5)); }
+#grain { inset: -90px; opacity: .06; mix-blend-mode: overlay; animation: grain .9s steps(1) infinite; }
+@keyframes grain { 0% { transform: translate(0, 0); } 17% { transform: translate(-41px, 23px); } 34% { transform: translate(33px, -57px); } 51% { transform: translate(-67px, -29px); } 68% { transform: translate(58px, 47px); } 85% { transform: translate(-19px, 71px); } }
+#veil { background: #0b0c10; opacity: 0; transition: opacity 1.6s ease-in-out; }
+#veil.on { opacity: 1; transition-duration: 1s; }
+header { position: fixed; top: 0; left: 0; padding: clamp(18px, 3.4vw, 40px); pointer-events: none; transition: opacity 2.5s; text-shadow: 0 0 4px rgb(9 9 14 / .7), 0 0 22px rgb(9 9 14 / .8); }
+h1 { font: 600 clamp(21px, 2.3vw, 30px)/1.3 var(--serif); letter-spacing: .14em; margin: 0; white-space: nowrap; }
+header p { font: 500 15px/1.9 var(--serif); letter-spacing: .08em; margin: .5em 0 0; }
+.playing header { opacity: 0; }
 button, a { color: inherit; }
-button { font: inherit; min-height: 44px; padding: 0 15px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); cursor: pointer; white-space: nowrap; }
+button { font: inherit; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 2px; background: rgb(14 15 20 / .45); cursor: pointer; white-space: nowrap; }
 button:hover { border-color: var(--ink); }
-button[aria-pressed=true] { background: var(--ink); color: #2b1c38; border-color: var(--ink); }
-button.main { background: var(--on); border-color: var(--on); color: #2b1c38; font-weight: 700; padding: 0 28px; }
+button.main { font: 600 17px/1 var(--serif); letter-spacing: .16em; padding: 0 26px 0 29px; border-color: rgb(233 226 216 / .6); }
 button[hidden] { display: none; }
-:focus-visible { outline: 3px solid var(--on); outline-offset: 2px; }
-[role=group] { display: flex; }
-[role=group] button { border-radius: 0; margin-left: -1px; }
-[role=group] button:first-child { border-radius: 4px 0 0 4px; }
-[role=group] button:last-child { border-radius: 0 4px 4px 0; }
-#deck { position: fixed; inset: auto 0 0; padding: 12px clamp(14px, 3vw, 30px) max(16px, env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
-#run { display: flex; align-items: center; gap: 10px; flex: 1; }
-#status { font-variant-numeric: tabular-nums; }
-#songs button { line-height: 1.25; padding-block: 5px; }
-#songs small { display: block; font-size: 13px; opacity: .8; }
-#vol { display: flex; align-items: center; gap: 8px; }
-#volume { width: 96px; height: 44px; accent-color: var(--on); }
-#trial { position: fixed; top: clamp(14px, 3vw, 30px); right: clamp(14px, 3vw, 30px); display: grid; gap: 6px; justify-items: end; }
-#trial > div { align-items: center; }
-#trial b { font-size: 13px; margin-right: 9px; text-shadow: 0 1px 8px #000a; }
-#trial span { display: flex; }
-#trial button { min-height: 40px; padding: 0 12px; font-size: 14px; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+#deck { position: fixed; inset: auto 0 0; padding: 12px clamp(18px, 3.4vw, 40px) max(clamp(18px, 3vw, 34px), env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; transition: opacity 1.5s; }
+.playing #deck { opacity: .5; }
+.playing #deck:is(:hover, :focus-within) { opacity: 1; }
+#status { flex: 1; }
+#vol { display: flex; align-items: center; gap: 9px; font-size: 14px; }
+#volume { width: 92px; height: 44px; accent-color: var(--ink); }
 
-#lyrics { position: fixed; inset: 0; pointer-events: none; font-family: var(--serif); font-weight: 600; text-shadow: 0 0 2px rgb(20 14 32 / .7), 0 2px 18px rgb(20 14 32 / .75); }
-.line { position: absolute; white-space: nowrap; transition: opacity .7s, transform 1.2s; }
-.line.in { opacity: 0; }
-.line.out { opacity: 0; }
-.unit { position: relative; display: inline-block; white-space: pre; }
-.gloss { white-space: normal; font: 500 max(14px, .42em)/1.5 'Zen Kaku Gothic New', 'Hiragino Sans', sans-serif; }
-/* 字幕：下で 1 行。歌われた所まで色が進む */
-.subtitle .line, .vertical .line { color: rgb(255 248 236 / .82); }
-.subtitle .unit::after, .vertical .unit::after { content: attr(data-t); position: absolute; inset: 0; color: var(--on); clip-path: inset(-20% calc(100% - var(--p, 0) * 100%) -20% 0); }
-.subtitle .line { left: 16px; right: 16px; bottom: clamp(120px, 21vh, 210px); text-align: center; font-size: clamp(25px, 4.6vw, 58px); line-height: 1.3; letter-spacing: .06em; }
-/* 縦書き：右から 1 行ずつ積む */
-.vertical .line { writing-mode: vertical-rl; top: 53%; right: clamp(20px, 8vw, 120px); font-size: clamp(24px, min(4.6vw, 6.4vh), 56px); line-height: 1.35; letter-spacing: .12em; transform: translate(calc(var(--back, 0) * -1.75em), -50%); }
-.vertical .line.old { opacity: .55; }
-.vertical .unit::after { clip-path: inset(0 -20% calc(100% - var(--p, 0) * 100%) -20%); }
-.vertical .de { font-size: clamp(20px, min(3.4vw, 4.4vh), 40px); letter-spacing: .02em; }
-/* 空に昇る：音と一緒に、文字がサイレンから立ちのぼる */
-.sky .line { left: 16px; right: 16px; top: 21vh; text-align: center; font-size: clamp(30px, 6.6vw, 88px); line-height: 1.25; letter-spacing: .1em; }
-.sky .line.in { opacity: 1; }
-.sky .line.out { transform: translateY(-9vh); transition-duration: 1.8s; }
-.sky .unit { opacity: 0; }
-.sky .unit.on { opacity: 1; animation: rise 1.5s cubic-bezier(.16, .8, .3, 1); }
-@keyframes rise { from { transform: translate(var(--dx), var(--dy)) scale(.08) rotate(-14deg); opacity: 0; } 25% { opacity: 1; } to { transform: none; opacity: 1; } }
+#lyrics { position: fixed; inset: auto 20px clamp(104px, 17vh, 170px); height: 2em; pointer-events: none; font: 500 clamp(19px, 2.2vw, 30px)/2 var(--serif); letter-spacing: .2em; text-align: center; text-shadow: 0 0 14px rgb(9 9 14 / .8), 0 0 3px rgb(9 9 14 / .5); }
+#lyrics p { position: absolute; inset: 0; margin: 0; white-space: nowrap; transition: opacity 2.4s; }
+#lyrics p.out { opacity: 0; }
+#lyrics span { opacity: 0; filter: blur(3px); transition: opacity 1.5s, filter 1.5s; }
+#lyrics span.on { opacity: .94; filter: none; }
 
-/* 紙の模型の昼と夕方は地が明るいので、文字を濃くする */
-.pale header, .pale #lyrics, .pale #trial b, .pale #vol, .pale #status { color: #33272b; text-shadow: 0 0 14px rgb(255 252 244 / .9); }
-.pale #shade { background: linear-gradient(rgb(255 252 244 / .45), transparent 26%); }
-.pale .subtitle .line, .pale .vertical .line { color: rgb(51 39 43 / .5); }
-.pale .unit::after { color: #a8321c !important; }
-
-dialog { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(31rem, 100%); height: 100%; max-height: none; border: 0; padding: clamp(18px, 4vw, 34px); overflow: auto; background: #fbf4e6; color: #2b1c38; line-height: 1.85; }
+dialog { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(31rem, 100%); height: 100%; max-height: none; border: 0; padding: clamp(18px, 4vw, 34px); overflow: auto; background: var(--paper); color: #26262b; line-height: 1.85; }
 dialog h2 { font: 700 21px/1.4 var(--serif); margin: 1.5em 0 .3em; }
 dialog p { margin: .4em 0; }
-dialog button { background: none; border-color: #2b1c3866; float: right; }
-@media (max-width: 760px) {
-  header p { max-width: 21rem; }
-  #deck { gap: 8px; }
-  #songs, #run { width: 100%; flex: none; }
-  #songs button { flex: 1; }
-  #vol { flex: 1; font-size: 0; gap: 0; }
-  #volume { width: 100%; }
-  .subtitle .line { bottom: 200px; }
-  .vertical .line { top: 38%; font-size: clamp(22px, 4.6vh, 36px); }
-  #views button { padding: 0 10px; }
-}
+dialog button { background: none; border-color: #26262b66; float: right; }
 @media (max-width: 600px) {
-  #trial { top: auto; bottom: 218px; left: 14px; right: 14px; justify-items: start; }
-  #trial b { width: 3.6em; margin: 0; }
-  #trial button { min-height: 44px; }
-  .subtitle .line { bottom: 330px; }
+  #lyrics { bottom: 150px; font-size: min(5vw, 21px); letter-spacing: .1em; }
+  #deck { gap: 10px; }
+  .playing #about-open { display: none; }
+  #vol { font-size: 0; gap: 0; }
+  #volume { width: 84px; }
+  button.main { padding: 0 17px 0 20px; }
 }
-@media (prefers-reduced-motion: reduce) { .line, header, header p { transition: none; } .sky .unit.on { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #grain { animation: none; } #lyrics span { filter: none; } }

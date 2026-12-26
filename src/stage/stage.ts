@@ -104,15 +104,15 @@ function updateCamera(dt: number): void {
     return;
   }
   // 演奏のあいだだけ、ごくゆっくり前へ出る
-  if (auto.phase === 'playing' && !calm) walk = 2.2 * Math.min(1, auto.t / programme.durationSec) ** 1.2;
+  if (auto.phase === 'playing' && !calm) walk = 1.1 * Math.min(1, auto.t / programme.durationSec) ** 1.2;
   // 縦長の画面では、木と遊具が入るまで下がる
   const tall = camera.aspect < 1;
   const breath = calm ? 0 : 1;
   camera.position.set(STAND.x + 0.05 * breath * Math.sin(clock * 0.31), STAND.y + 0.018 * breath * Math.sin(clock * 0.9), STAND.z + walk - (tall ? 10 : 0));
   const up = (tall ? 0.12 : 0.085) + lookAt.pitch + 0.003 * breath * Math.sin(clock * 0.23);
-  const yaw = (tall ? -0.04 : 0) + lookAt.yaw;
+  const yaw = (tall ? -0.02 : 0) + lookAt.yaw;
   controls.target.set(camera.position.x + Math.sin(yaw) * Math.cos(up) * 30, camera.position.y + Math.sin(up) * 30, camera.position.z + Math.cos(yaw) * Math.cos(up) * 30);
-  setFov((tall ? 54 : 34) - 1.2 * walk);
+  setFov((tall ? 58 : 34) - 0.9 * walk);
 }
 
 function setFov(fov: number): void {

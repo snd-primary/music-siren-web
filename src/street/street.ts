@@ -534,7 +534,7 @@ export class Street {
     const c = new THREE.Color();
     spots.forEach(([x, y, z, s], i) => {
       mesh.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.02, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r() * 6, 0)), new THREE.Vector3(s * 1.2, s * (0.8 + 0.5 * r()), s * 1.2)));
-      mesh.setColorAt(i, c.setHSL(0.14 + 0.1 * r(), 0.24, 0.28 + 0.2 * r()));
+      mesh.setColorAt(i, c.setHSL(0.2 + 0.08 * r(), 0.26, 0.26 + 0.2 * r()));
     });
     mesh.frustumCulled = false;
     this.root.add(mesh);

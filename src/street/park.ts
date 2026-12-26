@@ -16,7 +16,7 @@ export const PARK = {
   near: -118,
   hollows: [...SWING.seats.map((s) => swingAt(s)), [SLIDE.x + 5.1, SLIDE.z]] as readonly (readonly [number, number])[],
 } as const;
-const TREE = { x: 3.25, z: -90.4 } as const;
+const TREE = { x: 3.05, z: -87.6 } as const;
 const LAMP = { x: -4.4, z: -74, h: 4.1 } as const;
 
 const C = { blue: 0x5f8296, yellow: 0xb99b4e, red: 0x9c5546, green: 0x55735f, bare: 0x8d8f8d } as const;
@@ -61,14 +61,14 @@ export class Park {
 
     // 接地の暗がり
     const blob = new THREE.MeshBasicMaterial({ map: glow, color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false, fog: false });
-    for (const [bx, bz, w, d] of [[TREE.x, TREE.z, 5, 4], [SWING.x, SWING.z, 5.6, 3.4], [SLIDE.x + 2, SLIDE.z, 8, 2.6], [7.4, -82.5, 3, 1.6], [-14.5, -63.5, 5, 5]] as const) {
+    for (const [bx, bz, w, d] of [[TREE.x, TREE.z, 5.4, 4.4], [SWING.x, SWING.z, 5.6, 3.4], [SLIDE.x + 2, SLIDE.z, 8, 2.6], [7.4, -82.5, 3, 1.6], [-14.5, -63.5, 5, 5]] as const) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), blob);
       m.position.set(bx, groundY + 0.014, bz);
       root.add(m);
     }
 
-    this.falling = new THREE.InstancedMesh(LEAF, leaf, 7);
-    for (let k = 0; k < 7; k += 1) this.falling.setColorAt(k, new THREE.Color(0x8a6a3c));
+    this.falling = new THREE.InstancedMesh(LEAF, leaf, 2);
+    for (let k = 0; k < 2; k += 1) this.falling.setColorAt(k, new THREE.Color(0x5f7042));
     this.falling.frustumCulled = false;
     root.add(this.falling);
   }
@@ -248,28 +248,28 @@ export class Park {
     const r = rng(77);
     const { geometry, tips } = growTree(rng(12));
     const wood = new THREE.InstancedMesh(geometry, this.mats.bark, 1 + BACK_TREES.length);
-    const place = [[TREE.x, TREE.z, 1, 0] as const, ...BACK_TREES].map(([x, z, s, yaw]) => new THREE.Matrix4().compose(new THREE.Vector3(x, this.groundY - 0.05, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(s, s, s)));
+    const place = [[TREE.x, TREE.z, 0.84, 0] as const, ...BACK_TREES].map(([x, z, s, yaw]) => new THREE.Matrix4().compose(new THREE.Vector3(x, this.groundY - 0.05, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(s, s, s)));
     place.forEach((m, i) => wood.setMatrixAt(i, m));
     wood.frustumCulled = false;
     this.root.add(wood);
 
-    // 散り残った葉と、落ちた葉
+    // 茂った葉と、雨で落ちた葉
     const at: THREE.Matrix4[] = [];
     const spin = (): THREE.Quaternion => new THREE.Quaternion().setFromEuler(new THREE.Euler(r() * 6, r() * 6, r() * 6));
     place.forEach((m, i) => {
       for (const t of tips) {
-        const n = i === 0 ? 9 : 5;
+        const n = i === 0 ? 7 : 2;
         for (let k = 0; k < n; k += 1) {
           if (r() < 0.25) continue;
-          const p = t.clone().add(new THREE.Vector3(r() - 0.5, r() - 0.6, r() - 0.5).multiplyScalar(0.75)).applyMatrix4(m);
-          at.push(new THREE.Matrix4().compose(p, spin(), new THREE.Vector3().setScalar(i === 0 ? 0.75 + 0.5 * r() : 1.9)));
+          const p = t.clone().add(new THREE.Vector3(r() - 0.5, r() - 0.6, r() - 0.5).multiplyScalar(0.42)).applyMatrix4(m);
+          at.push(new THREE.Matrix4().compose(p, spin(), new THREE.Vector3().setScalar(i === 0 ? 0.74 + 0.46 * r() : 2.9)));
         }
       }
     });
-    for (let k = 0; k < 1300; k += 1) {
-      const near = k < 800;
+    for (let k = 0; k < 230; k += 1) {
+      const near = k < 170;
       const a = r() * 6.3;
-      const d = near ? 0.3 + 5.5 * Math.sqrt(r()) * r() ** 0.3 : 0;
+      const d = near ? 0.3 + 4 * Math.sqrt(r()) * r() ** 0.3 : 0;
       const x = near ? TREE.x + Math.cos(a) * d : (r() * 2 - 1) * (PARK.half - 1);
       const z = near ? TREE.z + Math.sin(a) * d : PARK.near + 10 + (PARK.far - PARK.near - 11) * r();
       at.push(new THREE.Matrix4().compose(new THREE.Vector3(x, this.groundY + 0.028, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + 0.3 * (r() - 0.5), 0, r() * 6)), new THREE.Vector3().setScalar(0.8 + 0.5 * r())));
@@ -278,7 +278,7 @@ export class Park {
     const c = new THREE.Color();
     at.forEach((m, i) => {
       mesh.setMatrixAt(i, m);
-      mesh.setColorAt(i, c.setHSL(0.07 + 0.08 * r(), 0.34, 0.2 + 0.17 * r()));
+      mesh.setColorAt(i, c.setHSL(0.24 + 0.07 * r(), 0.3 + 0.1 * r(), 0.11 + 0.14 * r()));
     });
     mesh.frustumCulled = false;
     this.root.add(mesh);
@@ -294,7 +294,7 @@ export class Park {
     for (let k = 0; k < this.falling.count; k += 1) {
       const f = (t * 0.045 + k * 0.391) % 1;
       const s = k * 1.7;
-      const p = new THREE.Vector3(TREE.x - 0.4 - 3.4 * ((k * 0.618) % 1) - 2.2 * f + 0.4 * Math.sin(t * 1.3 + s), this.groundY + 0.05 + 5.2 * (1 - f), TREE.z + 1.5 * Math.sin(s * 3) + 0.4 * Math.cos(t * 1.1 + s));
+      const p = new THREE.Vector3(TREE.x + 0.6 - 2.4 * ((k * 0.618) % 1) - 2.2 * f + 0.4 * Math.sin(t * 1.3 + s), this.groundY + 0.05 + 2.6 * (1 - f), TREE.z + 1.5 * Math.sin(s * 3) + 0.4 * Math.cos(t * 1.1 + s));
       m.compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(t * 1.4 + s, t * 0.9, Math.sin(t * 1.7 + s))), new THREE.Vector3(1, 1, 1));
       this.falling.setMatrixAt(k, m);
     }
@@ -310,14 +310,14 @@ export class Park {
 const LEAF = new THREE.CircleGeometry(0.05, 5).scale(0.62, 1, 1);
 /** 公園のふちの木 [x, z, 大きさ, 向き]。 */
 const BACK_TREES: readonly (readonly [number, number, number, number])[] = [
-  [21, -61, 0.95, 1.1],
-  [14.5, -58.5, 0.72, 2.6],
-  [-20.5, -59.5, 0.85, 4],
-  [-22, -72, 1, 0.4],
-  [22, -76, 1.05, 5.1],
+  [21, -61, 1.5, 1.1],
+  [14.5, -58.5, 1.15, 2.6],
+  [-20.5, -59.5, 1.35, 4],
+  [-22, -72, 1.6, 0.4],
+  [22, -76, 1.6, 5.1],
 ];
 
-/** 枝分かれする古木。幹は少し傾け、枝は右の広場のほう（−x）へ張り出す。 */
+/** 背の低い、枝を広げた木。高さは 4 m あまりで、最初の画角に梢まで収まる。 */
 function growTree(r: () => number): { geometry: THREE.BufferGeometry; tips: THREE.Vector3[] } {
   const pos: number[] = [];
   const nor: number[] = [];
@@ -339,7 +339,7 @@ function growTree(r: () => number): { geometry: THREE.BufferGeometry; tips: THRE
     for (let k = 0; k <= steps; k += 1) {
       const f = k / steps;
       let rad = r0 + (r1 - r0) * f;
-      if (depth === 0) rad *= 1 + 0.75 * Math.exp(-f * len * 3.4); // 根もとの張り
+      if (depth === 0) rad *= 1 + 0.75 * Math.exp(-f * len * 4); // 根もとの張り
       s = s.sub(d.clone().multiplyScalar(s.dot(d))).normalize();
       const q = new THREE.Vector3().crossVectors(d, s);
       for (let a = 0; a <= sides; a += 1) {
@@ -375,11 +375,11 @@ function growTree(r: () => number): { geometry: THREE.BufferGeometry; tips: THRE
       const side = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
       const spread = depth === 0 ? 1.25 - 0.55 * f : 0.95;
       const dir = n.d.clone().addScaledVector(side, spread * (0.8 + 0.5 * r()));
-      if (depth === 0) dir.x -= 0.22;
-      limb(n.p, dir.normalize(), depth === 0 ? 2.9 + 0.8 * r() : len * (0.56 + 0.16 * r()), Math.max(0.006, n.rad * (depth === 0 ? 0.52 : 0.62)), depth + 1);
+      if (depth === 0) dir.x -= 0.06;
+      limb(n.p, dir.normalize(), depth === 0 ? 1.35 + 0.35 * r() : len * (0.56 + 0.16 * r()), Math.max(0.006, n.rad * (depth === 0 ? 0.52 : 0.62)), depth + 1);
     }
   };
-  limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(-0.1, 1, 0.03).normalize(), 4.4, 0.27, 0);
+  limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(-0.1, 1, 0.03).normalize(), 2.35, 0.17, 0);
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

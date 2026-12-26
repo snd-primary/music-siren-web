@@ -325,7 +325,7 @@ export function grassTexture(): THREE.CanvasTexture {
     const h = 60 + r() * 185;
     const lean = (r() - 0.5) * 110;
     const v = 95 + r() * 120;
-    ctx.strokeStyle = `rgb(${v},${v * 0.95},${v * 0.66})`;
+    ctx.strokeStyle = `rgb(${v * 0.94},${v},${v * 0.72})`;
     ctx.lineWidth = 1.4 + r() * 2.2;
     ctx.beginPath();
     ctx.moveTo(x, 256);

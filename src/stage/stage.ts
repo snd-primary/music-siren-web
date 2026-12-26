@@ -104,7 +104,7 @@ function updateCamera(dt: number): void {
     return;
   }
   // 演奏のあいだだけ、ごくゆっくり前へ出る
-  if (auto.phase === 'playing' && !calm) walk = 1.1 * Math.min(1, auto.t / programme.durationSec) ** 1.2;
+  if (auto.phase === 'playing' && !calm) walk = 0.6 * Math.min(1, auto.t / programme.durationSec) ** 1.2;
   // 縦長の画面では、木と遊具が入るまで下がる
   const tall = camera.aspect < 1;
   const breath = calm ? 0 : 1;

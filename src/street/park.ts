@@ -16,7 +16,7 @@ export const PARK = {
   near: -118,
   hollows: [...SWING.seats.map((s) => swingAt(s)), [SLIDE.x + 5.1, SLIDE.z]] as readonly (readonly [number, number])[],
 } as const;
-const TREE = { x: 2.75, z: -88.8 } as const;
+const TREE = { x: 3.2, z: -90.4 } as const;
 const LAMP = { x: -4.4, z: -74, h: 4.1 } as const;
 
 const C = { blue: 0x5f8296, yellow: 0xb99b4e, red: 0x9c5546, green: 0x55735f, bare: 0x8d8f8d } as const;
@@ -248,21 +248,25 @@ export class Park {
     const r = rng(77);
     const { geometry, tips } = growTree(rng(12));
     const wood = new THREE.InstancedMesh(geometry, this.mats.bark, 1 + BACK_TREES.length);
-    const place = [[TREE.x, TREE.z, 0.88, 0] as const, ...BACK_TREES].map(([x, z, s, yaw]) => new THREE.Matrix4().compose(new THREE.Vector3(x, this.groundY - 0.05, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(s, s, s)));
+    const place = [[TREE.x, TREE.z, 1, 0] as const, ...BACK_TREES].map(([x, z, s, yaw]) => new THREE.Matrix4().compose(new THREE.Vector3(x, this.groundY - 0.05, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(s, s, s)));
     place.forEach((m, i) => wood.setMatrixAt(i, m));
     wood.frustumCulled = false;
     this.root.add(wood);
 
     // 茂った葉と、雨で落ちた葉
+    // 縦長の画面では、下がった立ち位置からサイレンへの見通しを葉がふさぐので、そこだけ葉を抜く
+    const sight = new THREE.Line3(new THREE.Vector3(0.2, this.groundY + 1.55, -108), new THREE.Vector3(0, 1.3, -2));
+    const q = new THREE.Vector3();
     const at: THREE.Matrix4[] = [];
     const spin = (): THREE.Quaternion => new THREE.Quaternion().setFromEuler(new THREE.Euler(r() * 6, r() * 6, r() * 6));
     place.forEach((m, i) => {
       for (const t of tips) {
-        const n = i === 0 ? 7 : 2;
+        const n = i === 0 ? 15 : 2;
         for (let k = 0; k < n; k += 1) {
           if (r() < 0.25) continue;
-          const p = t.clone().add(new THREE.Vector3(r() - 0.5, r() - 0.6, r() - 0.5).multiplyScalar(0.42)).applyMatrix4(m);
-          at.push(new THREE.Matrix4().compose(p, spin(), new THREE.Vector3().setScalar(i === 0 ? 0.74 + 0.46 * r() : 2.9)));
+          const p = t.clone().add(new THREE.Vector3(r() - 0.5, r() - 0.6, r() - 0.5).multiplyScalar(0.7)).applyMatrix4(m);
+          if (i === 0 && sight.closestPointToPoint(p, true, q).distanceTo(p) < 0.62) continue;
+          at.push(new THREE.Matrix4().compose(p, spin(), new THREE.Vector3().setScalar(i === 0 ? 0.85 + 0.55 * r() : 2.9)));
         }
       }
     });
@@ -294,7 +298,7 @@ export class Park {
     for (let k = 0; k < this.falling.count; k += 1) {
       const f = (t * 0.045 + k * 0.391) % 1;
       const s = k * 1.7;
-      const p = new THREE.Vector3(TREE.x + 0.6 - 2.4 * ((k * 0.618) % 1) - 2.2 * f + 0.4 * Math.sin(t * 1.3 + s), this.groundY + 0.05 + 2.6 * (1 - f), TREE.z + 1.5 * Math.sin(s * 3) + 0.4 * Math.cos(t * 1.1 + s));
+      const p = new THREE.Vector3(TREE.x - 0.4 - 3.4 * ((k * 0.618) % 1) - 2.2 * f + 0.4 * Math.sin(t * 1.3 + s), this.groundY + 0.05 + 4.6 * (1 - f), TREE.z + 1.5 * Math.sin(s * 3) + 0.4 * Math.cos(t * 1.1 + s));
       m.compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(t * 1.4 + s, t * 0.9, Math.sin(t * 1.7 + s))), new THREE.Vector3(1, 1, 1));
       this.falling.setMatrixAt(k, m);
     }
@@ -307,17 +311,23 @@ export class Park {
   }
 }
 
-const LEAF = new THREE.CircleGeometry(0.05, 5).scale(0.62, 1, 1);
+const LEAF = ((): THREE.BufferGeometry => {
+  const s = new THREE.Shape();
+  s.moveTo(0, -0.058);
+  s.quadraticCurveTo(0.048, -0.01, 0, 0.062);
+  s.quadraticCurveTo(-0.048, -0.01, 0, -0.058);
+  return new THREE.ShapeGeometry(s, 3);
+})();
 /** 公園のふちの木 [x, z, 大きさ, 向き]。 */
 const BACK_TREES: readonly (readonly [number, number, number, number])[] = [
-  [21, -61, 1.5, 1.1],
-  [14.5, -58.5, 1.15, 2.6],
-  [-20.5, -59.5, 1.35, 4],
-  [-22, -72, 1.6, 0.4],
-  [22, -76, 1.6, 5.1],
+  [21, -61, 0.95, 1.1],
+  [14.5, -58.5, 0.72, 2.6],
+  [-20.5, -59.5, 0.85, 4],
+  [-22, -72, 1, 0.4],
+  [22, -76, 1.05, 5.1],
 ];
 
-/** 幹の太い、ずんぐりした古木。高さは 5 m 足らずで、幹は画面の幅の 1 割ほどを占め、最初の画角に梢まで収まる。 */
+/** 幹の太い大木。幹は画面の幅の 1 割ほどを占め、枝は広場のほう（−x）へ張り出して、画面の上を覆う。 */
 function growTree(r: () => number): { geometry: THREE.BufferGeometry; tips: THREE.Vector3[] } {
   const pos: number[] = [];
   const nor: number[] = [];
@@ -328,7 +338,7 @@ function growTree(r: () => number): { geometry: THREE.BufferGeometry; tips: THRE
   const up = new THREE.Vector3(0, 1, 0);
 
   const limb = (start: THREE.Vector3, dir0: THREE.Vector3, len: number, r0: number, depth: number): void => {
-    const steps = depth === 0 ? 16 : depth < 3 ? 6 : 4;
+    const steps = depth === 0 ? 18 : depth < 3 ? 6 : 4;
     const sides = depth === 0 ? 40 : depth < 3 ? 8 : 5;
     const r1 = r0 * (depth === 0 ? 0.74 : 0.42);
     const p = start.clone();
@@ -375,11 +385,11 @@ function growTree(r: () => number): { geometry: THREE.BufferGeometry; tips: THRE
       const side = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
       const spread = depth === 0 ? 1.25 - 0.55 * f : 0.95;
       const dir = n.d.clone().addScaledVector(side, spread * (0.8 + 0.5 * r()));
-      if (depth === 0) dir.x -= 0.06;
-      limb(n.p, dir.normalize(), depth === 0 ? 1.35 + 0.35 * r() : len * (0.56 + 0.16 * r()), Math.max(0.006, n.rad * (depth === 0 ? 0.52 : 0.62)), depth + 1);
+      if (depth === 0) dir.x -= 0.22;
+      limb(n.p, dir.normalize(), depth === 0 ? 2.9 + 0.8 * r() : len * (0.56 + 0.16 * r()), Math.max(0.006, n.rad * (depth === 0 ? 0.52 : 0.62)), depth + 1);
     }
   };
-  limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(-0.1, 1, 0.03).normalize(), 2.35, 0.46, 0);
+  limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(-0.1, 1, 0.03).normalize(), 4.4, 0.43, 0);
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

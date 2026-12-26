@@ -16,7 +16,7 @@ export const PARK = {
   near: -118,
   hollows: [...SWING.seats.map((s) => swingAt(s)), [SLIDE.x + 5.1, SLIDE.z]] as readonly (readonly [number, number])[],
 } as const;
-const TREE = { x: 3.05, z: -87.6 } as const;
+const TREE = { x: 2.75, z: -88.8 } as const;
 const LAMP = { x: -4.4, z: -74, h: 4.1 } as const;
 
 const C = { blue: 0x5f8296, yellow: 0xb99b4e, red: 0x9c5546, green: 0x55735f, bare: 0x8d8f8d } as const;
@@ -248,7 +248,7 @@ export class Park {
     const r = rng(77);
     const { geometry, tips } = growTree(rng(12));
     const wood = new THREE.InstancedMesh(geometry, this.mats.bark, 1 + BACK_TREES.length);
-    const place = [[TREE.x, TREE.z, 0.84, 0] as const, ...BACK_TREES].map(([x, z, s, yaw]) => new THREE.Matrix4().compose(new THREE.Vector3(x, this.groundY - 0.05, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(s, s, s)));
+    const place = [[TREE.x, TREE.z, 0.88, 0] as const, ...BACK_TREES].map(([x, z, s, yaw]) => new THREE.Matrix4().compose(new THREE.Vector3(x, this.groundY - 0.05, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(s, s, s)));
     place.forEach((m, i) => wood.setMatrixAt(i, m));
     wood.frustumCulled = false;
     this.root.add(wood);
@@ -317,7 +317,7 @@ const BACK_TREES: readonly (readonly [number, number, number, number])[] = [
   [22, -76, 1.6, 5.1],
 ];
 
-/** 背の低い、枝を広げた木。高さは 4 m あまりで、最初の画角に梢まで収まる。 */
+/** 幹の太い、ずんぐりした古木。高さは 5 m 足らずで、幹は画面の幅の 1 割ほどを占め、最初の画角に梢まで収まる。 */
 function growTree(r: () => number): { geometry: THREE.BufferGeometry; tips: THREE.Vector3[] } {
   const pos: number[] = [];
   const nor: number[] = [];
@@ -328,9 +328,9 @@ function growTree(r: () => number): { geometry: THREE.BufferGeometry; tips: THRE
   const up = new THREE.Vector3(0, 1, 0);
 
   const limb = (start: THREE.Vector3, dir0: THREE.Vector3, len: number, r0: number, depth: number): void => {
-    const steps = depth === 0 ? 11 : depth < 3 ? 6 : 4;
-    const sides = depth === 0 ? 14 : depth < 3 ? 8 : 5;
-    const r1 = r0 * (depth === 0 ? 0.62 : 0.42);
+    const steps = depth === 0 ? 16 : depth < 3 ? 6 : 4;
+    const sides = depth === 0 ? 40 : depth < 3 ? 8 : 5;
+    const r1 = r0 * (depth === 0 ? 0.74 : 0.42);
     const p = start.clone();
     const d = dir0.clone();
     const base = pos.length / 3;
@@ -339,12 +339,12 @@ function growTree(r: () => number): { geometry: THREE.BufferGeometry; tips: THRE
     for (let k = 0; k <= steps; k += 1) {
       const f = k / steps;
       let rad = r0 + (r1 - r0) * f;
-      if (depth === 0) rad *= 1 + 0.75 * Math.exp(-f * len * 4); // 根もとの張り
+      if (depth === 0) rad *= 1 + 0.5 * Math.exp(-f * len * 4); // 根もとの張り
       s = s.sub(d.clone().multiplyScalar(s.dot(d))).normalize();
       const q = new THREE.Vector3().crossVectors(d, s);
       for (let a = 0; a <= sides; a += 1) {
         const t = (a / sides) * Math.PI * 2;
-        const lump = depth === 0 ? 1 + 0.1 * Math.sin(t * 3 + f * 2) + 0.06 * Math.sin(t * 5 - f * 7) : 1;
+        const lump = depth === 0 ? 1 + 0.09 * Math.sin(t * 3 + f * 2.4) + 0.05 * Math.sin(t * 5 - f * 5) + 0.03 * Math.sin(t * 9 + f * 3) : 1;
         const n = s.clone().multiplyScalar(Math.cos(t)).addScaledVector(q, Math.sin(t));
         pos.push(p.x + n.x * rad * lump, p.y + n.y * rad * lump, p.z + n.z * rad * lump);
         nor.push(n.x, n.y, n.z);
@@ -379,7 +379,7 @@ function growTree(r: () => number): { geometry: THREE.BufferGeometry; tips: THRE
       limb(n.p, dir.normalize(), depth === 0 ? 1.35 + 0.35 * r() : len * (0.56 + 0.16 * r()), Math.max(0.006, n.rad * (depth === 0 ? 0.52 : 0.62)), depth + 1);
     }
   };
-  limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(-0.1, 1, 0.03).normalize(), 2.35, 0.17, 0);
+  limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(-0.1, 1, 0.03).normalize(), 2.35, 0.46, 0);
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

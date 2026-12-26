@@ -108,6 +108,27 @@ export function unisonOverlaps(events: readonly NoteEvent[]): { degree: string; 
   return out;
 }
 
+/**
+ * 純正律の 8 音のうち、重ねて伸ばすと濁る組。隣どうしの音（2 度）、7 度、三全音（4 と 7）と、
+ * 2 と 4・2 と 6（純正律では 32/27・40/27 になり、短 3 度・5 度から外れてうなる）。
+ */
+const ROUGH_PAIRS = new Set(['12', '23', '34', '45', '56', '67', '7i', '17', '2i', '47', '24', '26']);
+
+/** 濁る組が minBeats 拍以上重なっているところ。 */
+export function roughOverlaps(events: readonly NoteEvent[], minBeats = 1): { pair: string; start: number; beats: number }[] {
+  const order = '1234567i';
+  const out: { pair: string; start: number; beats: number }[] = [];
+  events.forEach((a, i) => {
+    for (const b of events.slice(i + 1)) {
+      const start = Math.max(a.start, b.start);
+      const beats = Math.min(a.start + a.duration, b.start + b.duration) - start;
+      const pair = [a.degree, b.degree].sort((x, y) => order.indexOf(x) - order.indexOf(y)).join('');
+      if (beats >= minBeats && ROUGH_PAIRS.has(pair)) out.push({ pair, start, beats });
+    }
+  });
+  return out;
+}
+
 /** 同時に鳴っている音の数の最大。 */
 export function maxPolyphony(events: readonly NoteEvent[]): number {
   const edges = events.flatMap((e) => [

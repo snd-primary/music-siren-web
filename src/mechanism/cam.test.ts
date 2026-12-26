@@ -5,7 +5,7 @@ import { AUTO_IDLE, DEFAULT_AUTO_PARAMS, skipLeadIn, startAuto, stepAutoplay } f
 import { degreeKey } from './degree';
 import { PRESETS } from '../presets';
 import { SONGS } from '../songs';
-import { maxPolyphony, parseScore, parseVoices, songLengthBeats, unisonOverlaps } from '../songs/types';
+import { maxPolyphony, parseScore, parseVoices, roughOverlaps, songLengthBeats, unisonOverlaps } from '../songs/types';
 import { IEJI } from '../songs/ieji';
 import { FURUSATO } from '../songs/furusato';
 
@@ -63,14 +63,24 @@ describe('曲データ', () => {
   it.each(SONGS)('$title：同時に鳴るのは 3 音まで（伊賀の映像の家路では 2〜3 音）', (song) => {
     expect(maxPolyphony(song.events)).toBeLessThanOrEqual(3);
   });
-  it('ふるさとは 3/4 拍子の 16 小節（＋余韻 1 小節）で、2 声', () => {
+  it('ふるさとは 3/4 拍子の 16 小節（＋余韻 1 小節）で、2〜3 声', () => {
     expect(songLengthBeats(FURUSATO)).toBe(47); // 16 小節目の 2 拍目まで
-    expect(maxPolyphony(FURUSATO.events)).toBe(2);
+    expect(maxPolyphony(FURUSATO.events)).toBe(3);
     // 伊賀機に無い低い 5̣・7̣ はオクターブ上に移してある
     expect(missingDegrees(FURUSATO, iga)).toEqual([]);
   });
-  it('家路は和音で鳴る（2 声）', () => {
-    expect(maxPolyphony(IEJI.events)).toBe(2);
+  it('濁る組を数える', () => {
+    expect(roughOverlaps(parseVoices('2/2', '6/2'))).toEqual([{ pair: '26', start: 0, beats: 2 }]);
+    expect(roughOverlaps(parseVoices('2/0.5 3/1.5', '3/0.5 1/1.5'))).toEqual([]);
+  });
+  it.each(SONGS)('$title：1 拍以上重なる音は、純正律で澄む組だけ', (song) => {
+    expect(roughOverlaps(song.events)).toEqual([]);
+  });
+  it('家路は 4/4 拍子の 24 小節（A 8・B 8・A 8）', () => {
+    expect(songLengthBeats(IEJI)).toBe(96);
+  });
+  it('家路は和音で鳴る（2〜3 声）', () => {
+    expect(maxPolyphony(IEJI.events)).toBe(3);
     const prog = compileSong(IEJI, iga);
     let chordSec = 0;
     for (let t = 0; t < prog.durationSec; t += 0.01) if (camKeysAt(prog, iga.sirens.length, t).filter(Boolean).length >= 2) chordSec += 0.01;

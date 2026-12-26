@@ -30,6 +30,7 @@
 | [0023](0023-weathering.md) | 錆・汚れを、部品の縁と下側に寄せる | 採用 |
 | [0024](0024-shaft-rate-sidebands.md) | 窓の不ぞろいを、軸の回転数の側帯波として合成に入れる | 採用 |
 | [0025](0025-window-width-from-video.md) | 窓の実寸を伊賀の映像から取り、音に効く幅と分けて機構モデルに持つ | 採用 |
+| [0026](0026-harmony-pure-intervals.md) | 家路の旋律を公開楽譜に合わせ、2 曲の和声を純正律で澄む組で書き直す | 採用 |
 
 `docs/music-siren-project.md`（調査メモ）と `docs/handoff-2026-10-28.md`（引き継ぎ）は ADR 以前の文書として残す。
 内容が ADR と食い違うときは ADR を優先する。

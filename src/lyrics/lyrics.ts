@@ -95,15 +95,26 @@ const IEJI_A2 = '1.5 .5 2 | 1.5 .5 2 | 1 1 1.5 .5 | 4';
 const IEJI_B = '1.5 .5 2 | 1 1 2 | 1 1 1 1 | 4';
 const FURUSATO_PHRASE = '1 1 1 | 1.5 .5 1 | 1 1 1 | 2';
 
+const IEJI_OPENING: readonly LyricLineSource[] = [
+  { start: 0, text: '響:ひび き わ た る 鐘:かね の 音:ね に', rhythm: IEJI_A1 },
+  { start: 16, text: '小屋:こや に 帰:かえ る 羊:ひつじ た ち', rhythm: IEJI_A2 },
+];
+
 export const LYRICS: readonly SongLyrics[] = [
+  {
+    // 伊賀機の形は 8 小節なので、1 番の初めの 2 行だけになる（ADR 0029）。
+    songId: 'ieji-iga',
+    credit: '作詞 野上彰',
+    lang: 'ja',
+    lines: IEJI_OPENING,
+  },
   {
     songId: 'ieji',
     credit: '作詞 野上彰',
     lang: 'ja',
     // 1 番。最後の句の繰り返し「過ぎし日よ」は、曲データに結びの音が無い（ADR 0026）ので載せない。
     lines: [
-      { start: 0, text: '響:ひび き わ た る 鐘:かね の 音:ね に', rhythm: IEJI_A1 },
-      { start: 16, text: '小屋:こや に 帰:かえ る 羊:ひつじ た ち', rhythm: IEJI_A2 },
+      ...IEJI_OPENING,
       { start: 32, text: '夕日:ゆうひ 落:お ち た ふ る さ と の', rhythm: IEJI_B },
       { start: 48, text: '道:みち に 立:た て ば な つ か し く', rhythm: IEJI_B },
       { start: 64, text: 'ひ と つ ひ と つ 思:おも い 出:で の', rhythm: IEJI_A1 },

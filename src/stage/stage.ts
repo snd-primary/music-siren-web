@@ -13,7 +13,7 @@ import { nominalMotorRps } from '../mechanism/pitch';
 import { DEFAULT_MACHINE_PARAMS, initialMachineState, snapToSteady, stepMachine, type MachineInput, type MachineState } from '../mechanism/simulation';
 import { IGA_8 } from '../presets/iga-8';
 import { SirenScene } from '../scene/scene';
-import { IEJI } from '../songs/ieji';
+import { IEJI_IGA } from '../songs/ieji';
 import { STAND, Street } from '../street/street';
 
 const root = document.createElement('div');
@@ -29,7 +29,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const params = DEFAULT_MACHINE_PARAMS;
 const machine = buildMachine(IGA_8);
 const nominalRps = nominalMotorRps({ supplyHz: params.drive.supplyHz, poles: params.drive.poles, slip: 0 });
-const song = IEJI;
+const song = IEJI_IGA;
 const programme = compileSong(song, machine);
 const lines = LYRICS.find((l) => l.songId === song.id)!.lines.map(layoutLine);
 let state: MachineState = initialMachineState(machine, params);
@@ -49,9 +49,9 @@ controls.minPolarAngle = 0;
 controls.maxPolarAngle = Math.PI;
 
 // ---- 時刻 ----
-// 曲の頭で日没直後、曲の終わりで青い時間の終わり。惰性で止まるあいだも暮れ続けて、夜になる。
-const DUSK_AT_END = 0.6;
-const NIGHT_AFTER_SEC = 75;
+// 曲の頭で日没直後、曲の終わりで青い時間。惰性で止まるあいだも、そのあとも暮れ続けて、夜になる。
+const DUSK_AT_END = 0.4;
+const NIGHT_AFTER_SEC = 100;
 let hour = 0;
 
 function advanceHour(dt: number): void {
@@ -226,7 +226,8 @@ function advance(dt: number): void {
   for (let i = 0; i < sub; i += 1) state = stepMachine(machine, state, input, params, dt / sub);
   if (auto.phase === 'starting' && before.phase === 'starting' && before.t < BACK_TO_PARK && auto.t >= BACK_TO_PARK) cutTo('park');
   if (auto.phase === 'playing') played = true;
-  if (before.phase === 'playing' && auto.phase === 'stopping') showLine(-1);
+  // 最後の行は、音が下がり始めてもしばらく残す
+  if (before.phase === 'playing' && auto.phase === 'stopping') setTimeout(() => !running() && showLine(-1), 4000);
   advanceHour(dt);
 }
 

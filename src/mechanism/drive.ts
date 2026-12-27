@@ -35,7 +35,10 @@ export interface DriveParams {
   readonly brakeTorque: number;
   /** 軸受などの摩擦トルク（最大トルク比）。ブレーキ無しでも最後は止まる。 */
   readonly friction: number;
-  /** 開閉カバー1枚が全開のとき、空気負荷が何割増えるか。和音で全音がわずかに下がる仮説の結合。 */
+  /**
+   * 開いた窓 1 つ（モーター軸に直結）あたり、空気負荷が何割増えるか。音を開くと回転がわずかに下がる
+   * （docs/adr/0030-open-load-from-recording.md）。
+   */
   readonly openLoad: number;
 }
 
@@ -52,7 +55,7 @@ export const IGA_DRIVE_PARAMS: DriveParams = {
   inertia: 8.7,
   brakeTorque: 0.0165,
   friction: 0,
-  openLoad: 0.02,
+  openLoad: 0.03,
 };
 
 /** トキハ本店（10B）。映像の起動（約 5 秒）に当てはめた値。停止は映像に無く、説明書の 8〜10 秒に合わせた。 */
@@ -65,7 +68,7 @@ export const TOKIWA_10B_DRIVE_PARAMS: DriveParams = {
   inertia: 4.3,
   brakeTorque: 0.35,
   friction: 0.01,
-  openLoad: 0.02,
+  openLoad: 0.002, // 和音でも下がりは 0.3% 以内（映像の観察）
 };
 
 /** 既定は伊賀機（モデリングの対象を伊賀機に絞る。docs/adr/0001-model-iga-only.md）。 */
@@ -81,7 +84,7 @@ export interface DriveInput {
   readonly power: boolean;
   /** 電磁ブレーキが効いているか。実機は電源断で自動的に効く。 */
   readonly brake: boolean;
-  /** 開閉カバーの開度の合計（各サイレン 0〜1 の和）。 */
+  /** 開いた窓の数（openWindowLoad）。サイレンごとの 開度 × ポート数 × 軸の変速比³ の和。 */
   readonly openSum: number;
 }
 
@@ -106,6 +109,14 @@ export function fanLoadCoefficient(p: DriveParams): number {
   const k = (motorTorque(x, p) - p.friction) / (x * x);
   if (k <= 0) throw new RangeError('滑りが小さすぎて負荷が負になる');
   return k;
+}
+
+/**
+ * サイレン 1 台が開いたときの負荷を、モーター軸に直結した窓の数に直したもの。
+ * 噴流の動力は 窓の数 × 軸の回転数³ に比例し、モーター軸のトルクに直すと 窓の数 × 変速比³ × モーター回転数² になる。
+ */
+export function openWindowLoad(cover: number, ports: number, shaftRatio: number): number {
+  return cover * ports * shaftRatio ** 3;
 }
 
 /** 負荷トルク（最大トルク比）。摩擦＋空気（回転数の2乗）。 */

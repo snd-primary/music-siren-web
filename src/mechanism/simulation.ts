@@ -20,7 +20,7 @@
 //   回り続けるので、閉じると圧は抜けずにたまる。伊賀の映像にも閉じたあとの余韻は無い（0014）。
 
 import { DEFAULT_BRAKE_PARAMS, stepBrakeShoe, type BrakeParams } from './brake';
-import { DEFAULT_DRIVE_PARAMS, INITIAL_DRIVE_STATE, steadyStateRps, stepDrive, type DriveParams, type DriveState } from './drive';
+import { DEFAULT_DRIVE_PARAMS, INITIAL_DRIVE_STATE, openWindowLoad, steadyStateRps, stepDrive, type DriveParams, type DriveState } from './drive';
 import type { Machine } from './machine';
 import { ratioToNumber } from './ratio';
 
@@ -214,7 +214,10 @@ export function stepMachine(
     return s + (target - s) * (1 - Math.exp(-dt / tau));
   });
 
-  const openSum = covers.reduce((a, b) => a + b, 0);
+  const openSum = machine.sirens.reduce((sum, s, i) => {
+    const shaft = machine.shafts.find((sh) => sh.id === s.shaftId);
+    return sum + openWindowLoad(covers[i] ?? 0, s.ports, shaft ? ratioToNumber(shaft.ratio) : 1);
+  }, 0);
   const drive = stepDrive(state.drive, { power: input.power, brake: input.brake, openSum }, params.drive, dt);
 
   // 軸の位相：区間の中央の回転数で進める。

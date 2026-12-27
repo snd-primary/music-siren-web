@@ -3,6 +3,7 @@ import {
   DEFAULT_DRIVE_PARAMS,
   IGA_DRIVE_PARAMS,
   INITIAL_DRIVE_STATE,
+  openWindowLoad,
   TOKIWA_10B_DRIVE_PARAMS,
   motorTorque,
   steadyStateRps,
@@ -121,14 +122,35 @@ describe('駆動系', () => {
     });
   });
 
-  it('カバーが開くほど定常回転数がわずかに下がる（仮説の結合）', () => {
+  describe('音を開くと回転が下がる（ADR 0030）', () => {
     const closed = steadyStateRps(P, 0);
-    const one = steadyStateRps(P, 1);
-    const all = steadyStateRps(P, 8);
-    expect(one).toBeLessThan(closed);
-    expect(all).toBeLessThan(one);
-    expect(all / closed).toBeGreaterThan(0.99); // 1% 未満の差
-    expect(steadyStateRps({ ...P, openLoad: 0 }, 8)).toBeCloseTo(closed, 9);
+    /** 伊賀機のサイレン 1 台を停止位置（開度 0.9）まで開いたときの低下 [%]。 */
+    const drop = (ports: number, ratio: number) => (1 - steadyStateRps(P, openWindowLoad(0.9, ports, ratio)) / closed) * 100;
+
+    // 直下の録音と総集編の録音の値の範囲に、測定の幅 0.04 を足したもの。
+    it.each([
+      ['1', 8, 0.75, 0.07, 0.2],
+      ['2', 9, 0.75, 0.09, 0.21],
+      ['3', 10, 0.75, 0.13, 0.26],
+      ['5', 9, 1, 0.27, 0.44],
+    ] as const)('「%s」の低下は録音の範囲に入る', (_, ports, ratio, lo, hi) => {
+      expect(drop(ports, ratio)).toBeGreaterThan(lo);
+      expect(drop(ports, ratio)).toBeLessThan(hi);
+    });
+
+    it('落ちる時定数は約 0.5 秒（録音で 0.5〜0.6 秒）', () => {
+      const load = openWindowLoad(0.9, 9, 1);
+      const goal = steadyStateRps(P, load);
+      const t = runUntil({ rps: closed }, { power: true, brake: false, openSum: load }, P, (s) => s.rps - goal < (closed - goal) / Math.E);
+      expect(t).toBeGreaterThan(0.35);
+      expect(t).toBeLessThan(0.7);
+    });
+
+    it('全部開いても止まらず、結合を 0 にすれば下がらない', () => {
+      const all = [8, 9, 10, 12].reduce((a, n) => a + openWindowLoad(1, n, 1), 0) + [15, 10, 9, 8].reduce((a, n) => a + openWindowLoad(1, n, 0.75), 0);
+      expect(steadyStateRps(P, all) / closed).toBeGreaterThan(0.96);
+      expect(steadyStateRps({ ...P, openLoad: 0 }, all)).toBeCloseTo(closed, 9);
+    });
   });
 
   it('回転数は負にも同期超過にもならない', () => {

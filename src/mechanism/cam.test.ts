@@ -6,7 +6,7 @@ import { degreeKey } from './degree';
 import { PRESETS } from '../presets';
 import { SONGS } from '../songs';
 import { maxPolyphony, parseScore, parseVoices, roughOverlaps, songLengthBeats, unisonOverlaps } from '../songs/types';
-import { IEJI } from '../songs/ieji';
+import { IEJI, IEJI_IGA } from '../songs/ieji';
 import { FURUSATO } from '../songs/furusato';
 
 const iga = buildMachine(PRESETS[0]!);
@@ -60,7 +60,7 @@ describe('曲データ', () => {
   it.each(SONGS)('$title：同じ音（同じサイレン）を声部どうしで重ねない', (song) => {
     expect(unisonOverlaps(song.events)).toEqual([]);
   });
-  it.each(SONGS)('$title：同時に鳴るのは 3 音まで（伊賀の映像の家路では 2〜3 音）', (song) => {
+  it.each(SONGS)('$title：同時に鳴るのは 3 音まで', (song) => {
     expect(maxPolyphony(song.events)).toBeLessThanOrEqual(3);
   });
   it('ふるさとは 3/4 拍子の 16 小節（＋余韻 1 小節）で、2〜3 声', () => {
@@ -76,10 +76,15 @@ describe('曲データ', () => {
   it.each(SONGS)('$title：1 拍以上重なる音は、純正律で澄む組だけ', (song) => {
     expect(roughOverlaps(song.events)).toEqual([]);
   });
-  it('家路は 4/4 拍子の 24 小節（A 8・B 8・A 8）', () => {
+  it('家路（伊賀機の録音の形）は 8 小節の単音で、約 34 秒', () => {
+    expect(songLengthBeats(IEJI_IGA)).toBe(32);
+    expect(maxPolyphony(IEJI_IGA.events)).toBe(1);
+    expect(compileSong(IEJI_IGA, iga).durationSec).toBeCloseTo(34.3, 1);
+  });
+  it('家路（編曲版）は 4/4 拍子の 24 小節（A 8・B 8・A 8）', () => {
     expect(songLengthBeats(IEJI)).toBe(96);
   });
-  it('家路は和音で鳴る（2〜3 声）', () => {
+  it('家路（編曲版）は和音で鳴る（2〜3 声）', () => {
     expect(maxPolyphony(IEJI.events)).toBe(3);
     const prog = compileSong(IEJI, iga);
     let chordSec = 0;

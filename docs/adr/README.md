@@ -33,6 +33,7 @@
 | [0026](0026-harmony-pure-intervals.md) | 家路の旋律を公開楽譜に合わせ、2 曲の和声を純正律で澄む組で書き直す | 採用 |
 | [0027](0027-public-page-and-playground.md) | root を公開用のページ、#playground を検証用のページにする | 採用 |
 | [0028](0028-park-at-dusk.md) | 公開用のページは、さびれた街の夕暮れの公園で「家路」を聴く場面にする | 採用 |
+| [0029](0029-ieji-as-played.md) | 家路を伊賀機の録音の形（8 小節・単音・♩=56）にし、和声つきは編曲版として残す | 採用 |
 
 `docs/music-siren-project.md`（調査メモ）と `docs/handoff-2026-10-28.md`（引き継ぎ）は ADR 以前の文書として残す。
 内容が ADR と食い違うときは ADR を優先する。

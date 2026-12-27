@@ -1,14 +1,16 @@
 // 家路（ドヴォルザーク「新世界より」第2楽章ラルゴの主題、1893年）。保護期間切れ。
-// 伊賀機で 18 時に鳴っている曲。カムの編曲は耳コピせず、8 音（1〜i）用に自分で編曲した。
+// 伊賀機で 18 時に鳴っている曲。2 つの版を持つ。
+//   IEJI_IGA  伊賀機の実際の形。録音で確かめた：A の 8 小節だけ、和声の無い単音、♩≒56（docs/adr/0029-ieji-as-played.md）。
+//   IEJI      自作の編曲版。A・B・B・A の 24 小節に和声を付けた。公開用のページの歌詞はこちらに合わせてある。
 // 旋律は「遠き山に日は落ちて」として広く知られる形（移動ド）。公開されている楽譜で確かめた（docs/adr/0026-harmony-pure-intervals.md）。
 //   A   3. 5 5 - | 3. 2 1 - | 2. 3 5. 3 | 2 | 3. 5 5 - | 3. 2 1 - | 2 3 2. 1 | 1
 //   B   6. i i - | 7 5 6 - | 6 i 7 5 | 6   （2 回）
 //   A   はじめと同じ
 // 楽譜の結び「3. 5 5 | i. 2^ 3^ | 2^ i 2^ 6 | i」は 2^・3^ が伊賀機に無いので使わず、A の終わりの形で閉じる。
 //
-// 和声（docs/adr/0026-harmony-pure-intervals.md）：旋律が低い A では 5 か 1 を長く伸ばして旋律を動かし、
+// 編曲版の和声（docs/adr/0026-harmony-pure-intervals.md）：旋律が低い A では 5 か 1 を長く伸ばして旋律を動かし、
 //   旋律が高い B では下で 4 と 3 を支える。句の終わりだけ 3 音にする。1 拍以上重なる音は、純正律で澄む組だけにする。
-import { parseVoices, type Song } from './types';
+import { parseScore, parseVoices, type Song } from './types';
 
 const A_MELODY = `
   3/1.5 5/0.5 5/2 | 3/1.5 2/0.5 1/2 | 2/1.5 3/0.5 5/1.5 3/0.5 | 2/4 |
@@ -19,9 +21,21 @@ const A_HARMONY = `
 const B_MELODY = '6/1.5 i/0.5 i/2 | 7 5 6/2 | 6 i 7 5 | 6/4 |';
 const B_HARMONY = '4/4 | 3/2 4/4 | 3/2 |'; // 2 つめの 4 は小節をまたいで伸ばす
 
+/** 伊賀機が鳴らしている形。 */
+export const IEJI_IGA: Song = {
+  id: 'ieji-iga',
+  title: '家路',
+  composer: 'A. ドヴォルザーク',
+  note: '新世界より 第2楽章の主題。伊賀機の録音に合わせた形（8小節・単音）。',
+  bpm: 56,
+  beatsPerBar: 4,
+  events: parseScore(A_MELODY),
+};
+
+/** 和声を付けた自作の編曲版。 */
 export const IEJI: Song = {
   id: 'ieji',
-  title: '家路',
+  title: '家路（編曲版）',
   composer: 'A. ドヴォルザーク',
   note: '新世界より 第2楽章の主題。旋律は公開楽譜で確認。8音用の自作編曲（2〜3声）。',
   bpm: 66,

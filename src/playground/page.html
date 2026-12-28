@@ -1,10 +1,20 @@
 <h1>ミュージックサイレン再現</h1>
 <p><small>個人の趣味プロジェクト。非公式で、ヤマハとは無関係です。</small></p>
 
+<section class="notice">
+  <p><strong>開発中の検証用ページです。</strong>正式なページは、追って公開します。</p>
+  <ul>
+    <li>モデルにしているのは、三重県伊賀市に残る8音の個体です。10音や12音の機種も選べますが、配列を入れただけで、実機どおりの演奏にはなりません。</li>
+    <li>聴くには、「運転」の「AUT（自動演奏）」を押してください。モーターが回りきるまで約16秒かかります。</li>
+    <li>ソースコード：<a href="https://github.com/snd-primary/music-siren-web" rel="noopener">GitHub（snd-primary/music-siren-web）</a></li>
+  </ul>
+</section>
+
 <fieldset>
   <legend>機械</legend>
   <label>機種 <select id="preset"></select></label>
   <label>電源 <select id="supply"><option value="60">60 Hz</option><option value="50">50 Hz</option></select></label>
+  <small id="preset-note" hidden>この機種は参考用です。音は伊賀の個体に合わせてあり、実機どおりの演奏にはなりません。</small>
 </fieldset>
 
 <fieldset>

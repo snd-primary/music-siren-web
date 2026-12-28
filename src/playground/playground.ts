@@ -35,6 +35,7 @@ const $ = <T extends Element>(sel: string): T => {
 };
 
 const presetSelect = $<HTMLSelectElement>('#preset');
+const presetNote = $<HTMLElement>('#preset-note');
 const supplySelect = $<HTMLSelectElement>('#supply');
 const startButton = $<HTMLButtonElement>('#start');
 const autoButton = $<HTMLButtonElement>('#auto');
@@ -133,6 +134,7 @@ function keyButtonHtml(sirenIndex: number, pos: number): string {
 
 function rebuildMachine(): void {
   const spec = PRESETS.find((p) => p.id === presetSelect.value) ?? PRESETS[0]!;
+  presetNote.hidden = spec === PRESETS[0]; // 先頭が、音を合わせてある伊賀機
   machine = buildMachine(spec);
   state = initialMachineState(machine, params);
   manualKeys = machine.sirens.map(() => false);

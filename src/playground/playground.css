@@ -2,6 +2,11 @@
 body { font-family: system-ui, sans-serif; margin: 1.5rem; max-width: 60rem; }
 h1 { font-size: 1.4rem; }
 small { opacity: 0.7; }
+.notice { border-left: 4px solid #d9a52a; background: #d9a52a1f; border-radius: 0 6px 6px 0; padding: 0.7rem 1rem; margin: 0 0 1rem; line-height: 1.7; }
+.notice p { margin: 0; }
+.notice ul { margin: 0.4rem 0 0; padding-left: 1.2rem; }
+.notice a { color: inherit; overflow-wrap: anywhere; }
+#preset-note:not([hidden]) { display: block; margin-top: 0.4rem; }
 fieldset { border: 1px solid #8884; border-radius: 6px; margin: 0 0 1rem; }
 button { font: inherit; padding: 0.4rem 0.9rem; border-radius: 6px; border: 1px solid #8886; background: #8882; cursor: pointer; }
 button:active, button.down { background: #d9a52a; color: #000; }

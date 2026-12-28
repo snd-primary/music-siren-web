@@ -1,7 +1,7 @@
 // 音の調整パネル。聴く距離（audio/distance.ts）と合成（audio/synth.ts）と開閉カバー（mechanism/simulation.ts）のパラメータを、
 // 鳴らしながらスライダーで動かす。値はブラウザに保存し、既定値との差分を JSON で書き出せる
 // （聴いて決めた値を ADR とコードの既定値に戻すため）。
-import { DEFAULT_DISTANCE, REFERENCE_DISTANCE_M, type DistanceParams } from '../audio/distance';
+import { DEFAULT_DISTANCE, REFERENCE_DISTANCE_M, TOWN_MAX_DELAY_SEC, type DistanceParams } from '../audio/distance';
 import { bypassEq, EQ_LOWPASS_OFF_HZ, type EqBandType } from '../audio/eq';
 import { DEFAULT_SYNTH, type SynthParams } from '../audio/synth';
 import { DEFAULT_COVER_PARAMS, type CoverParams } from '../mechanism/simulation';
@@ -66,6 +66,9 @@ export const CONTROLS: readonly Control[] = [
   { group: '左右の広がりと近くの反響', label: '近くの反響の量', path: ['distance', 'nearEcho'], min: 0, max: 1.5, step: 0.05 },
   { group: '左右の広がりと近くの反響', label: '近くの反響の残る時間', path: ['distance', 'nearEchoSec'], min: 0.2, max: 4, step: 0.1, unit: 's' },
   { group: '左右の広がりと近くの反響', label: '反響の広がり（左右の違い）', path: ['distance', 'echoWidth'], min: 0, max: 1, step: 0.05 },
+  { group: '街のこだま（遠いほど効く）', label: 'こだまの量', path: ['distance', 'townEcho'], min: 0, max: 2, step: 0.05 },
+  { group: '街のこだま（遠いほど効く）', label: 'こだまが返るまでの時間', path: ['distance', 'townEchoDelaySec'], min: 0.2, max: TOWN_MAX_DELAY_SEC, step: 0.05, unit: 's' },
+  { group: '街のこだま（遠いほど効く）', label: 'こだまの繰り返し', path: ['distance', 'townEchoRepeat'], min: 0, max: 0.8, step: 0.05 },
   { group: '窓（パルスの形）', label: '羽根車の窓の幅', path: ['synth', 'rotorWidth'], min: 0.03, max: 0.5, step: 0.005 },
   { group: '窓（パルスの形）', label: '窓孔の幅', path: ['synth', 'windowWidth'], min: 0.03, max: 0.5, step: 0.005 },
   { group: '窓（パルスの形）', label: '縁のぼけ', path: ['synth', 'edgeBlur'], min: 0, max: 0.2, step: 0.005 },

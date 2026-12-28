@@ -37,6 +37,12 @@ export interface DistanceParams {
   readonly nearEcho: number;
   /** 近くの反響が 60 dB 減るまでの時間 [s]。 */
   readonly nearEchoSec: number;
+  /** 街のこだま（離れた建物や山からの、間を空けた反射）の量。十分遠いときの、直接音に対する 1 つめのこだまの大きさ。 */
+  readonly townEcho: number;
+  /** 1 つめのこだまが返るまでの時間 [s]。あとのこだまも同じ割合で遅れる。 */
+  readonly townEchoDelaySec: number;
+  /** こだまがもう一度こだまする割合（0〜0.8）。 */
+  readonly townEchoRepeat: number;
 }
 
 /** 距離、左右の広がり、近くの反響は聴いて決めた値（docs/adr/0036-stereo-defaults-by-ear.md）。減り方と反響は、遠くでも聴けるように決めた（0037）。どれも測定は無い。風の量は仮の値。 */
@@ -52,6 +58,10 @@ export const DEFAULT_DISTANCE: DistanceParams = {
   echoWidth: 0.55,
   nearEcho: 0.4,
   nearEchoSec: 1,
+  // 街のこだまは、量を聴いて決めるまで 0（docs/adr/0038-town-echo.md）。
+  townEcho: 0,
+  townEchoDelaySec: 0.7,
+  townEchoRepeat: 0.3,
 };
 
 /**
@@ -111,6 +121,11 @@ export function absorptionFir(pathM: number, temperatureC: number, humidityPct: 
 /** 距離による音量の倍率。 */
 export function spreadingGain(p: Pick<DistanceParams, 'distanceM' | 'spreading'>): number {
   return (REFERENCE_DISTANCE_M / Math.max(REFERENCE_DISTANCE_M, p.distanceM)) ** p.spreading;
+}
+
+/** 街のこだまの大きさ。基準の距離で 0、遠いほど townEcho に近づく（遠くの反響と同じ増え方）。 */
+export function townEchoLevel(p: Pick<DistanceParams, 'distanceM' | 'townEcho'>): number {
+  return echoLevel({ distanceM: p.distanceM, echo: p.townEcho });
 }
 
 /** 左右のスピーカーを置く角度（正面から片側 30°）の正接。 */
@@ -272,6 +287,109 @@ class Echo {
   }
 }
 
+/** 街のこだま 1 つ。at は 1 つめを 1 とした遅れ、pan は左右（−1 左〜1 右）。あとのものほど弱く、高い音が減る。 */
+export const TOWN_REFLECTIONS = [
+  { at: 1, gain: 1, pan: -0.8, cutoffHz: 4000 },
+  { at: 1.62, gain: 0.75, pan: 0.75, cutoffHz: 3200 },
+  { at: 2.35, gain: 0.6, pan: -0.3, cutoffHz: 2600 },
+  { at: 3.3, gain: 0.42, pan: 0.95, cutoffHz: 2100 },
+  { at: 4.4, gain: 0.3, pan: -0.65, cutoffHz: 1700 },
+] as const;
+/** 建物の壁はでこぼこなので、1 つのこだまを少しずつずれた 3 つの反射にする [s, 大きさ]。2 乗の和は 1。 */
+const FACADE = [
+  [0, 0.725],
+  [0.017, 0.54],
+  [0.041, 0.427],
+] as const;
+/** もう一度こだまする音を取り出す反射。 */
+const REPEAT_FROM = 2;
+export const TOWN_MAX_DELAY_SEC = 1.5;
+const TOWN_FADE_SEC = 0.08;
+
+/**
+ * 街のこだま。反響（Echo）と違って混ぜずに、間を空けた反射を 1 つずつ別の方向から返す。
+ * 遅れを変えたときは、前の遅れと新しい遅れの音を重ねて入れ替える（読む位置を滑らせると音程が動くため）。
+ */
+class TownEcho {
+  mid = 0;
+  side = 0;
+  private readonly line: Float32Array;
+  private pos = 0;
+  private readonly offsets: Int32Array;
+  private readonly damp = new Float64Array(TOWN_REFLECTIONS.length);
+  private readonly damping: number[];
+  private delay: number;
+  private nextDelay: number;
+  private pending: number;
+  private fade = 1;
+  /** 入力が無くなってからの残り。遅延線が空になるまで回す。 */
+  private ringing = false;
+
+  constructor(
+    private readonly sampleRate: number,
+    delaySec: number,
+  ) {
+    const last = TOWN_REFLECTIONS.at(-1)!.at * TOWN_MAX_DELAY_SEC + FACADE.at(-1)![0];
+    this.line = new Float32Array(Math.ceil(last * sampleRate) + 2);
+    this.offsets = Int32Array.from(FACADE, ([sec]) => Math.round(sec * sampleRate));
+    this.damping = TOWN_REFLECTIONS.map((r) => 1 - Math.exp((-2 * Math.PI * r.cutoffHz) / sampleRate));
+    this.delay = this.nextDelay = this.pending = this.clampDelay(delaySec);
+  }
+
+  private clampDelay(sec: number): number {
+    return Math.min(TOWN_MAX_DELAY_SEC, Math.max(0.05, sec)) * this.sampleRate;
+  }
+
+  setDelay(sec: number): void {
+    this.pending = this.clampDelay(sec);
+  }
+
+  private read(delay: number, at: number): number {
+    const { line, offsets } = this;
+    const base = Math.round(delay * at);
+    let sum = 0;
+    for (let k = 0; k < FACADE.length; k += 1) {
+      let i = this.pos - base - offsets[k]!;
+      if (i < 0) i += line.length;
+      sum += line[i]! * FACADE[k]![1];
+    }
+    return sum;
+  }
+
+  /** 入力 x を量 wet で入れて 1 サンプル進める。 */
+  step(x: number, wet: number, repeat: number): void {
+    if (wet <= 1e-6 && !this.ringing) return;
+    this.ringing = true;
+    if (this.fade >= 1 && this.pending !== this.nextDelay) {
+      this.nextDelay = this.pending;
+      this.fade = 0;
+    }
+    if (this.fade < 1) {
+      this.fade = Math.min(1, this.fade + 1 / (TOWN_FADE_SEC * this.sampleRate));
+      if (this.fade >= 1) this.delay = this.nextDelay;
+    }
+    const fading = this.fade < 1;
+    let mid = 0;
+    let side = 0;
+    let again = 0;
+    for (let i = 0; i < TOWN_REFLECTIONS.length; i += 1) {
+      const r = TOWN_REFLECTIONS[i]!;
+      let s = this.read(this.delay, r.at);
+      if (fading) s += (this.read(this.nextDelay, r.at) - s) * this.fade;
+      s = this.damp[i] = this.damp[i]! + (s - this.damp[i]!) * this.damping[i]!;
+      if (i === REPEAT_FROM) again = s;
+      mid += s * r.gain;
+      side -= s * r.gain * r.pan;
+    }
+    this.mid = mid;
+    this.side = side;
+    // 壁の 3 つの反射が重なっても 1 周の利得が 1 を超えないように、和で割る。
+    this.line[this.pos] = x * wet + again * Math.min(0.8, repeat) * REPEAT_SCALE;
+    this.pos = this.pos + 1 === this.line.length ? 0 : this.pos + 1;
+  }
+}
+const REPEAT_SCALE = 1 / FACADE.reduce((a, [, g]) => a + g, 0);
+
 export class DistanceProcessor {
   private params: DistanceParams;
   private readonly history = new Float32Array(HISTORY);
@@ -291,6 +409,9 @@ export class DistanceProcessor {
   private readonly far: Echo;
   private readonly near: Echo;
   private nearWet: number;
+  private readonly town: TownEcho;
+  private townWet: number;
+  private townWetTarget: number;
   private nearWetTarget: number;
   private echoWidth: number;
   private echoWidthTarget: number;
@@ -311,6 +432,8 @@ export class DistanceProcessor {
     this.split = 1 - Math.exp((-2 * Math.PI * WIND_SPLIT_HZ) / sampleRate);
     this.far = new Echo(ECHO_DELAYS_SEC, ECHO_DAMPING_HZ, sampleRate);
     this.near = new Echo(NEAR_DELAYS_SEC, NEAR_DAMPING_HZ, sampleRate);
+    this.town = new TownEcho(sampleRate, params.townEchoDelaySec);
+    this.townWet = this.townWetTarget = townEchoLevel(params);
     this.windSlow = new SlowNoise(1.9, sampleRate, 0x1234567);
     this.windFast = new SlowNoise(0.43, sampleRate, 0x89abcde);
     this.windHigh = new SlowNoise(0.61, sampleRate, 0x3c6ef37);
@@ -345,6 +468,8 @@ export class DistanceProcessor {
     this.gainTarget = spreadingGain(params);
     this.wetTarget = echoLevel(params);
     this.nearWetTarget = params.nearEcho;
+    this.townWetTarget = townEchoLevel(params);
+    this.town.setDelay(params.townEchoDelaySec);
     this.echoWidthTarget = params.echoWidth;
     this.depthTarget = windDepthDb(params);
     this.updateEcho();
@@ -366,13 +491,15 @@ export class DistanceProcessor {
         this.tapsSettled = true;
       }
     }
-    const { history, historyRight, taps, far, near } = this;
+    const { history, historyRight, taps, far, near, town } = this;
+    const repeat = this.params.townEchoRepeat;
     const mask = HISTORY - 1;
     const dbToLog = Math.LN10 / 20;
     for (let n = 0; n < buf.length; n += 1) {
       this.gain += (this.gainTarget - this.gain) * this.smooth;
       this.wet += (this.wetTarget - this.wet) * this.smooth;
       this.nearWet += (this.nearWetTarget - this.nearWet) * this.smooth;
+      this.townWet += (this.townWetTarget - this.townWet) * this.smooth;
       this.echoWidth += (this.echoWidthTarget - this.echoWidth) * this.smooth;
       this.depth += (this.depthTarget - this.depth) * this.smooth;
 
@@ -406,10 +533,12 @@ export class DistanceProcessor {
       const x = right ? (y + z) * 0.5 : y;
       far.step(x, this.wet);
       near.step(x, this.nearWet);
+      town.step(x, this.townWet, repeat);
       const width = right ? this.echoWidth : 0;
       const level = 1 / Math.sqrt(1 + width * width);
-      const mid = (far.mid + near.mid) * level;
-      const side = (far.side + near.side) * level * width;
+      // こだまは方向のある反射なので、反響とは別に、広がりの分だけ左右に振る
+      const mid = (far.mid + near.mid) * level + town.mid;
+      const side = (far.side + near.side) * level * width + town.side * width;
       const l = y + mid + side;
       buf[n] = l > 1 ? 1 : l < -1 ? -1 : l;
       if (right) {

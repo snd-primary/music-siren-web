@@ -31,7 +31,7 @@ function play(synth: SirenSynth, distance: DistanceProcessor, sec: number): [Flo
 }
 
 /** 左右の広がりと近くの反響を切ったもの。既定値は聴いて決めた量が入っている（0036）。 */
-const PLAIN: DistanceParams = { ...DEFAULT_DISTANCE, spread: 0, echoWidth: 0, nearEcho: 0 };
+const PLAIN: DistanceParams = { ...DEFAULT_DISTANCE, spread: 0, echoWidth: 0, nearEcho: 0, townEcho: 0 };
 const params = (p: Partial<DistanceParams>): DistanceParams => ({ ...PLAIN, wind: 0, ...p });
 
 describe('左右の広がり', () => {

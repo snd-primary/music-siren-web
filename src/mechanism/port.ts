@@ -10,7 +10,7 @@
 export const WINDOW_WIDTH = 0.39;
 
 /** 合成が使う、音に効く窓孔の幅（窓が重なりきったとき）。 */
-export const ACOUSTIC_WINDOW_WIDTH = 0.2;
+export const ACOUSTIC_WINDOW_WIDTH = 0.196;
 
 /** 閉から θ = 1（窓が重なりきる位置）までに開閉カバーが回る量。窓の間隔に対する比。 */
 export const COVER_TRAVEL = 0.5;

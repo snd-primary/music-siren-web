@@ -85,7 +85,7 @@ export class SirenScene {
   readonly materials: Materials;
   private readonly sectionPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   readonly sun: THREE.DirectionalLight;
-  readonly hemisphere = new THREE.HemisphereLight(0xfff0dc, 0x8f8470, 0.45);
+  readonly hemisphere = new THREE.HemisphereLight(0xd8e6ff, 0x82888e, 0.45);
   /** 機械を置く床。公開用ページでは屋上に置き換える。 */
   readonly ground: THREE.Mesh;
   private machineGroup = new THREE.Group();
@@ -112,7 +112,7 @@ export class SirenScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.localClippingEnabled = true;
-    this.scene.background = new THREE.Color(0xdcd8ce);
+    this.scene.background = new THREE.Color(0xc9d6e2);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.4;
@@ -128,7 +128,7 @@ export class SirenScene {
     this.controls.maxPolarAngle = Math.PI * 0.495;
 
     this.scene.add(this.hemisphere);
-    this.sun = new THREE.DirectionalLight(0xffdfb8, 2.0);
+    this.sun = new THREE.DirectionalLight(0xe4eeff, 2.0);
     this.sun.position.set(2.5, 5, -4);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(4096, 4096);

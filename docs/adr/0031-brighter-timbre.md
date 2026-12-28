@@ -1,6 +1,6 @@
 # 0031. 高い倍音を、録音に寄せて増やす（聴き比べで中間を採用）
 
-- 状態：採用（[0012](0012-fixed-formants.md) のフォルマント・radiationCutoffHz・jet・gain と、[0016](0016-cover-narrows-window.md) の windowWidth・edgeBlur を置き換え）
+- 状態：採用（[0012](0012-fixed-formants.md) のフォルマント・radiationCutoffHz・jet・gain と、[0016](0016-cover-narrows-window.md) の windowWidth・edgeBlur を置き換え。jet・gain は [0033](0033-quieter-jet-noise.md) で置き換え）
 - 日付：2026-12-28
 
 ## 背景

@@ -124,7 +124,7 @@ describe('SirenSynth', () => {
     expect(near - far).toBeLessThan(10);
   });
 
-  it('気流のノイズ：全開の音に対する総量は、8 音の平均で −21〜−15 dB（伊賀の映像は周囲の雑音込みで約 −12 dB）', () => {
+  it('気流のノイズ：全開の音に対する総量は、8 音の平均で −32〜−25 dB（聴いて決めた量。docs/adr/0033-quieter-jet-noise.md）', () => {
     const power = (x: Float32Array) => x.reduce((acc, v) => acc + v * v, 0) / x.length;
     let tone = 0;
     let noise = 0;
@@ -134,8 +134,8 @@ describe('SirenSynth', () => {
       noise += power(igaSolo(i, DEFAULT_SYNTH.jet)) - t;
     }
     const db = 10 * Math.log10(noise / tone);
-    expect(db).toBeGreaterThan(-21);
-    expect(db).toBeLessThan(-15);
+    expect(db).toBeGreaterThan(-32);
+    expect(db).toBeLessThan(-25);
   });
 
   it('気流のノイズは高域ほど弱い（8 kHz は 1 kHz より 15 dB 以上低い）', () => {
@@ -243,7 +243,7 @@ describe('SirenSynth', () => {
     expect(Math.max(Math.abs(b5 - a5), Math.abs(b6 - a6))).toBeGreaterThan(Math.abs(b1 - a1) + 3);
   });
 
-  it('伊賀機の 4 音の和音でも、ピークは 0.75 未満（tanh でほとんど歪まない）', () => {
+  it('伊賀機の 4 音の和音でも、ピークは 0.85 未満（tanh の歪みを小さく保つ。0033）', () => {
     const synth = new SirenSynth({
       ...DEFAULT_SYNTH,
       sampleRate: SR,
@@ -255,7 +255,7 @@ describe('SirenSynth', () => {
     const out = render(synth, SR * 2);
     let peak = 0;
     for (const v of out) peak = Math.max(peak, Math.abs(v));
-    expect(peak).toBeLessThan(0.75);
+    expect(peak).toBeLessThan(0.85);
   });
 
   it('出力は常に ±1 に収まる', () => {

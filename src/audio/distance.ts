@@ -39,19 +39,18 @@ export interface DistanceParams {
   readonly nearEchoSec: number;
 }
 
-/** 既定の距離は聴いて決めた値（docs/adr/0034-formants-by-ear.md）。反響と風の量は測定が無く、聴いて決める仮の値。 */
+/** 距離、左右の広がり、近くの反響は聴いて決めた値（docs/adr/0036-stereo-defaults-by-ear.md）。どれも測定は無い。反響と風の量は仮の値。 */
 export const DEFAULT_DISTANCE: DistanceParams = {
-  distanceM: 5,
+  distanceM: 9,
   spreading: 0.5,
   temperatureC: 20,
   humidityPct: 60,
   echo: 0.5,
   echoSec: 2.5,
   wind: 0.3,
-  // 左右の広がりと近くの反響は、聴いて決めるまで 0（何も変えない。docs/adr/0035-stereo-width-and-near-echo.md）。
-  spread: 0,
-  echoWidth: 0,
-  nearEcho: 0,
+  spread: 0.2,
+  echoWidth: 0.55,
+  nearEcho: 0.4,
   nearEchoSec: 1,
 };
 

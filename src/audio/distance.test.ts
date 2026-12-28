@@ -14,8 +14,8 @@ import {
 
 const SR = 48000;
 const LATENCY = (FIR_TAPS - 1) / 2;
-/** 吸収だけを見るための設定（広がり・反響・風を切る）。 */
-const DRY: DistanceParams = { ...DEFAULT_DISTANCE, spreading: 0, echo: 0, wind: 0 };
+/** 吸収だけを見るための設定（広がり・反響・近くの反響・風を切る）。 */
+const DRY: DistanceParams = { ...DEFAULT_DISTANCE, spreading: 0, echo: 0, nearEcho: 0, wind: 0 };
 
 const sine = (hz: number, samples: number, amp = 0.5): Float32Array =>
   Float32Array.from({ length: samples }, (_, n) => amp * Math.sin((2 * Math.PI * hz * n) / SR));
@@ -93,9 +93,9 @@ describe('吸収の FIR', () => {
 });
 
 describe('DistanceProcessor', () => {
-  it('基準の距離では、入力がそのまま（FIR の遅れだけずれて）出る', () => {
+  it('基準の距離で近くの反響が 0 なら、入力がそのまま（FIR の遅れだけずれて）出る', () => {
     const input = sine(480, 4800);
-    const out = run({ ...DEFAULT_DISTANCE, distanceM: REFERENCE_DISTANCE_M }, input);
+    const out = run({ ...DEFAULT_DISTANCE, distanceM: REFERENCE_DISTANCE_M, nearEcho: 0 }, input);
     for (let n = 0; n < LATENCY; n += 1) expect(out[n]).toBe(0);
     for (let n = LATENCY; n < out.length; n += 1) expect(out[n]).toBe(input[n - LATENCY]);
   });

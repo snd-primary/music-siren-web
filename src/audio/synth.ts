@@ -106,10 +106,11 @@ export const DEFAULT_SYNTH: SynthParams = {
   // ジリジリと聞こえたので、聴いて減らした（0033）。いまの音色では約 −24 dB（0034）。
   jet: 0.37,
   jetCutoffHz: 500,
-  // 聴いて決めた値（0034）。録音に当てはめた値は synth.test.ts の IGA_FORMANTS。
+  // 聴いて決めた値（0034、0036）。録音に当てはめた値は synth.test.ts の IGA_FORMANTS。
   formants: [
     { hz: 520, gainDb: -1.5, q: 4.1 },
     { hz: 1570, gainDb: -30, q: 1.45 },
+    { hz: 4390, gainDb: 8.5, q: 3.2 },
   ],
   eq: FLAT_EQ,
 };

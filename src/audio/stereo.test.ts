@@ -30,20 +30,23 @@ function play(synth: SirenSynth, distance: DistanceProcessor, sec: number): [Flo
   return [l, r];
 }
 
-const params = (p: Partial<DistanceParams>): DistanceParams => ({ ...DEFAULT_DISTANCE, wind: 0, ...p });
+/** 左右の広がりと近くの反響を切ったもの。既定値は聴いて決めた量が入っている（0036）。 */
+const PLAIN: DistanceParams = { ...DEFAULT_DISTANCE, spread: 0, echoWidth: 0, nearEcho: 0 };
+const params = (p: Partial<DistanceParams>): DistanceParams => ({ ...PLAIN, wind: 0, ...p });
 
 describe('左右の広がり', () => {
-  it('全部が中央なら、左右とも 1 チャンネルの音とサンプル単位で同じ', () => {
+  it('全部が中央で近くの反響が 0 なら、左右とも 1 チャンネルの音とサンプル単位で同じ', () => {
     const mono = new Float32Array(SR);
     const m = synthWith([5, 7]);
-    const d = new DistanceProcessor(SR, DEFAULT_DISTANCE);
+    const d = new DistanceProcessor(SR, PLAIN);
     for (let i = 0; i + 128 <= SR; i += 128) {
       m.render(mono.subarray(i, i + 128));
       d.process(mono.subarray(i, i + 128));
     }
-    const [l, r] = play(synthWith([5, 7], IGA.map(() => 0)), new DistanceProcessor(SR, DEFAULT_DISTANCE), 1);
-    expect(l).toEqual(mono.subarray(0, l.length));
-    expect(r).toEqual(l);
+    const [l, r] = play(synthWith([5, 7], IGA.map(() => 0)), new DistanceProcessor(SR, PLAIN), 1);
+    // 配列どうしの toEqual は、違ったときの差分の表示に時間がかかるので、違うサンプルを数える
+    expect(l.filter((v, n) => v !== mono[n])).toHaveLength(0);
+    expect(r.filter((v, n) => v !== mono[n])).toHaveLength(0);
   });
 
   it('左のサイレンは左が、右のサイレンは右が大きく、左右を足すと元の音に戻る', () => {

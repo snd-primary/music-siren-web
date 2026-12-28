@@ -13,7 +13,7 @@ export interface Tuning {
   readonly distance: DistanceParams;
 }
 
-/** パネルの既定値。コードの既定値に、利得 0 dB（何もしない）の 3 つめのフォルマントを足して、試せるようにする。 */
+/** パネルの既定値。コードの既定値に、利得 0 dB（何もしない）のフォルマントを 1 つ足して、試せるようにする。 */
 export const DEFAULT_TUNING: Tuning = {
   synth: { ...DEFAULT_SYNTH, formants: [...DEFAULT_SYNTH.formants, { hz: 3200, gainDb: 0, q: 2 }] },
   cover: DEFAULT_COVER_PARAMS,
@@ -77,7 +77,8 @@ export const CONTROLS: readonly Control[] = [
   { group: '音量・高域・雑音', label: '気流の雑音のローパス', path: ['synth', 'jetCutoffHz'], min: 200, max: 16000, step: 50, log: true, unit: 'Hz' },
   ...formantControls(0, '山'),
   ...formantControls(1, '谷'),
-  ...formantControls(2, '追加'),
+  ...formantControls(2, '高い山'),
+  ...formantControls(3, '追加'),
   { group: '開閉カバー', label: '停止位置', path: ['cover', 'restAngle'], min: 0.5, max: 1, step: 0.01 },
   { group: '開閉カバー', label: '揺れの振動数', path: ['cover', 'bounceHz'], min: 2, max: 15, step: 0.05, unit: 'Hz' },
   { group: '開閉カバー', label: '揺れの減衰比', path: ['cover', 'bounceDamping'], min: 0.02, max: 1, step: 0.005 },

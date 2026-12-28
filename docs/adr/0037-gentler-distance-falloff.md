@@ -1,6 +1,6 @@
 # 0037. 遠くでも聴けるように、距離による音量の減りを小さくする
 
-- 状態：採用（[0033](0033-quieter-jet-noise.md) の gain、[0036](0036-stereo-defaults-by-ear.md) の聴く距離、[0019](0019-listening-distance.md) の spreading・echo・echoSec の既定、[0027](0027-public-page-and-playground.md) の spreading を置き換え）
+- 状態：採用（[0033](0033-quieter-jet-noise.md) の gain、[0036](0036-stereo-defaults-by-ear.md) の聴く距離、[0019](0019-listening-distance.md) の spreading・echo・echoSec の既定、[0027](0027-public-page-and-playground.md) の spreading を置き換え。gain と風の音は [0039](0039-louder-overall.md) で置き換え）
 - 日付：2026-12-28
 
 ## 背景

@@ -177,7 +177,7 @@ async function ensureAudio(): Promise<void> {
     engine = await AudioEngine.create();
     engine.setMachine(machine, nominalRps);
     engine.setVolume(Number(volume.value) / 100);
-    engine.addWind(0.043); // 公園でのサイレンとの釣り合い（0037）
+    engine.addWind(0.086); // 公園でのサイレンとの釣り合い（0037、0039）
   }
   await engine.resume();
 }

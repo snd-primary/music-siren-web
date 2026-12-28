@@ -177,7 +177,7 @@ async function ensureAudio(): Promise<void> {
     engine = await AudioEngine.create();
     engine.setMachine(machine, nominalRps);
     engine.setVolume(Number(volume.value) / 100);
-    engine.addWind(0.1);
+    engine.addWind(0.043); // 公園でのサイレンとの釣り合い（0037）
   }
   await engine.resume();
 }
@@ -209,7 +209,7 @@ function updateDistance(): void {
   const m = Math.max(REFERENCE_DISTANCE_M, camera.position.length());
   if (!engine || Math.abs(m - heard) < 0.08 * heard) return;
   heard = m;
-  engine.setDistanceParams({ ...DEFAULT_DISTANCE, distanceM: m, spreading: 0.36 });
+  engine.setDistanceParams({ ...DEFAULT_DISTANCE, distanceM: m });
 }
 
 /** 公園へ移るのは、曲の始まる少し前。 */

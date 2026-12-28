@@ -18,7 +18,7 @@ export const EQ_LOWPASS_OFF_HZ = 20000;
 /** 何も変えない初期状態。 */
 export const FLAT_EQ: readonly EqBand[] = [
   { type: 'lowshelf', hz: 250, gainDb: 0, q: 0.7 },
-  { type: 'peak', hz: 800, gainDb: 0, q: 1 },
+  { type: 'peak', hz: 800, gainDb: 0, q: 1.5 },
   { type: 'peak', hz: 2000, gainDb: 0, q: 1 },
   { type: 'peak', hz: 4000, gainDb: 0, q: 1 },
   { type: 'highshelf', hz: 6000, gainDb: 0, q: 0.7 },

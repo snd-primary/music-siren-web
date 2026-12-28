@@ -1,6 +1,6 @@
 # 0033. 気流のノイズを、聴いて減らす
 
-- 状態：採用（[0031](0031-brighter-timbre.md) の jet・gain と、[0006](0006-jet-noise-and-headroom.md) の jetCutoffHz・ノイズの量の目標・和音のピークの上限を置き換え）
+- 状態：採用（[0031](0031-brighter-timbre.md) の jet・gain と、[0006](0006-jet-noise-and-headroom.md) の jetCutoffHz・ノイズの量の目標・和音のピークの上限を置き換え。gain は [0037](0037-gentler-distance-falloff.md) で置き換え）
 - 日付：2026-12-28
 
 ## 背景

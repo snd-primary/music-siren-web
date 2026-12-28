@@ -3,6 +3,7 @@ import processorUrl from './siren-processor.ts?worker&url';
 import type { Machine } from '../mechanism/machine';
 import { ratioToNumber } from '../mechanism/ratio';
 import type { MachineState } from '../mechanism/simulation';
+import { layoutMachine } from '../scene/layout';
 import type { ProcessorMessage } from './siren-processor';
 import type { DistanceParams } from './distance';
 import { DEFAULT_SYNTH, type SynthParams } from './synth';
@@ -20,7 +21,7 @@ export class AudioEngine {
   static async create(): Promise<AudioEngine> {
     const context = new AudioContext({ latencyHint: 'interactive' });
     await context.audioWorklet.addModule(processorUrl);
-    const node = new AudioWorkletNode(context, 'music-siren', { numberOfInputs: 0, outputChannelCount: [1] });
+    const node = new AudioWorkletNode(context, 'music-siren', { numberOfInputs: 0, outputChannelCount: [2] });
     const volume = context.createGain();
     node.connect(volume).connect(context.destination);
     return new AudioEngine(context, node, volume);
@@ -86,8 +87,11 @@ export class AudioEngine {
   }
 
   setMachine(machine: Machine, nominalRps: number): void {
+    // 画面の既定の視点（マグネットカバーが奥）から見た左右。配置の x とは向きが逆になる。
+    const placed = layoutMachine(machine).sirens;
     const msg: ProcessorMessage = {
       type: 'config',
+      positions: machine.sirens.map((s) => -(placed.find((p) => p.sirenIndex === s.index)?.x ?? 0) / 1000),
       config: {
         ...this.synthParams,
         nominalRps,

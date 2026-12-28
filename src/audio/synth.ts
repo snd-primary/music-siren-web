@@ -32,6 +32,10 @@
 // （docs/adr/0024-shaft-rate-sidebands.md）。開口面積に 1 + irregularity × g(羽根車の回転位置) を掛ける。
 // g はサイレンごとに決まった形（rotorPattern）で、時間では変わらない。
 
+// 左右の広がり：render に right を渡すと、サイレンごとの左右の位置 pans（−1 左〜1 右）で振り分ける。中央の音（mid）と
+// 左右の差（side）を別々に合成し、左 = mid + side、右 = mid − side とする。mid は位置によらないので、すべて中央なら
+// 1 チャンネルの音と同じになり、左右を足しても音は変わらない（docs/adr/0035-stereo-width-and-near-echo.md）。
+
 import { ACOUSTIC_WINDOW_WIDTH } from '../mechanism/port';
 import { eqCoefficients, FLAT_EQ, type EqBand } from './eq';
 
@@ -216,6 +220,14 @@ export class SirenSynth {
   /** イコライザーの係数と状態。並びはフォルマントと同じ。 */
   private eqCoef = new Float64Array(0);
   private eqState = new Float64Array(0);
+  /** サイレンごとの左右の位置（−1 左〜1 右）と、左右の差の信号のフィルタの状態。 */
+  private readonly pan: Float64Array;
+  private readonly panTarget: Float64Array;
+  private lowpassSide = 0;
+  private jetSide = 0;
+  private jetSide2 = 0;
+  private formantSide = new Float64Array(0);
+  private eqSide = new Float64Array(0);
 
   constructor(private config: SynthConfig) {
     const n = config.sirens.length;
@@ -229,6 +241,8 @@ export class SirenSynth {
     this.coverTarget = new Float64Array(n);
     this.surge = new Float64Array(n);
     this.surgeTarget = new Float64Array(n);
+    this.pan = new Float64Array(n);
+    this.panTarget = new Float64Array(n);
     // メインスレッドからの更新は数十 ms おきなので、その間を 1 次で補間する。
     this.rpsSmooth = 1 - Math.exp(-1 / (0.02 * config.sampleRate));
     // カバーは約 8 Hz で揺れるので、更新（約 60 Hz）の段差だけをならす程度にする。
@@ -248,9 +262,15 @@ export class SirenSynth {
     this.jetLowpass = 1 - Math.exp((-2 * Math.PI * config.jetCutoffHz) / config.sampleRate);
     this.formantCoef = new Float64Array(config.formants.flatMap((f) => peakingCoefficients(f, config.sampleRate)));
     // 段数が変わったときだけ状態を作り直す。
-    if (this.formantState.length !== config.formants.length * 2) this.formantState = new Float64Array(config.formants.length * 2);
+    if (this.formantState.length !== config.formants.length * 2) {
+      this.formantState = new Float64Array(config.formants.length * 2);
+      this.formantSide = new Float64Array(config.formants.length * 2);
+    }
     this.eqCoef = new Float64Array(config.eq.flatMap((b) => eqCoefficients(b, config.sampleRate)));
-    if (this.eqState.length !== config.eq.length * 2) this.eqState = new Float64Array(config.eq.length * 2);
+    if (this.eqState.length !== config.eq.length * 2) {
+      this.eqState = new Float64Array(config.eq.length * 2);
+      this.eqSide = new Float64Array(config.eq.length * 2);
+    }
   }
 
   setTarget(target: SynthTarget): void {
@@ -260,6 +280,11 @@ export class SirenSynth {
       this.coverTarget[i] = c < 0 ? 0 : c > 1 ? 1 : c;
       this.surgeTarget[i] = Math.max(0, target.surges?.[i] ?? 0);
     }
+  }
+
+  /** サイレンごとの左右の位置（−1 左〜1 右）。省いた分は中央。 */
+  setPans(pans: readonly number[]): void {
+    for (let i = 0; i < this.panTarget.length; i += 1) this.panTarget[i] = Math.min(1, Math.max(-1, pans[i] ?? 0));
   }
 
   private white(): number {
@@ -272,7 +297,8 @@ export class SirenSynth {
     return (this.noiseState / 0x100000000) * 2 - 1;
   }
 
-  render(out: Float32Array): void {
+  /** right を渡すと左右に振り分け、out が左になる。渡さなければ 1 チャンネル。 */
+  render(out: Float32Array, right?: Float32Array): void {
     const { sampleRate, sirens, nominalRps, rotorWidth, windowWidth, edgeBlur, leak, irregularity, gain, jet } = this.config;
     // 重なりきったときの開口面積（台形の高さ）を 1 にそろえる。
     const areaScale = 1 / Math.min(rotorWidth, windowWidth);
@@ -282,6 +308,8 @@ export class SirenSynth {
       const speed = this.rps / nominalRps; // 圧力の平方根 ∝ 回転数
       let sum = 0;
       let air = 0;
+      let sumSide = 0;
+      let airSide = 0;
       for (let i = 0; i < sirens.length; i += 1) {
         const s = sirens[i] as SynthSirenConfig;
         const c = (this.cover[i] as number) + ((this.coverTarget[i] as number) - (this.cover[i] as number)) * this.coverSmooth;
@@ -296,6 +324,8 @@ export class SirenSynth {
         this.phase[i] = ph;
         const sg = (this.surge[i] as number) + ((this.surgeTarget[i] as number) - (this.surge[i] as number)) * this.coverSmooth;
         this.surge[i] = sg;
+        const pan = (this.pan[i] as number) + ((this.panTarget[i] as number) - (this.pan[i] as number)) * this.coverSmooth;
+        this.pan[i] = pan;
         if (c <= 0 && leak <= 0 && (this.prevFlow[i] as number) === 0) continue;
         // 開閉カバーは窓孔の片側から開くので、残る窓の中心は窓孔の中心から (windowWidth − b)/2 ずれる。
         const b = windowWidth * c;
@@ -317,8 +347,13 @@ export class SirenSynth {
         const dflow = ((flow - (this.prevFlow[i] as number)) * sampleRate) / (twoPi * nominalCycles);
         this.prevFlow[i] = flow;
         sum += dflow;
+        sumSide -= dflow * pan; // 左 = mid + side なので、右寄りは負
         // 気流のノイズは広帯域なので、放射のローパスではなく専用のローパスを通す。
-        if (jet > 0) air += this.white() * jet * area * speed * speed;
+        if (jet > 0) {
+          const noise = this.white() * jet * area * speed * speed;
+          air += noise;
+          airSide -= noise * pan;
+        }
       }
       this.lowpassState += (sum - this.lowpassState) * this.lowpass;
       this.jetState += (air - this.jetState) * this.jetLowpass;
@@ -326,7 +361,16 @@ export class SirenSynth {
       let y = this.lowpassState;
       y = biquads(y, this.formantCoef, this.formantState);
       y = biquads(y + this.jetState2, this.eqCoef, this.eqState);
-      out[n] = Math.tanh(y * gain * 4);
+      if (!right) {
+        out[n] = Math.tanh(y * gain * 4);
+        continue;
+      }
+      this.lowpassSide += (sumSide - this.lowpassSide) * this.lowpass;
+      this.jetSide += (airSide - this.jetSide) * this.jetLowpass;
+      this.jetSide2 += (this.jetSide - this.jetSide2) * this.jetLowpass;
+      const side = biquads(biquads(this.lowpassSide, this.formantCoef, this.formantSide) + this.jetSide2, this.eqCoef, this.eqSide);
+      out[n] = Math.tanh((y + side) * gain * 4);
+      right[n] = Math.tanh((y - side) * gain * 4);
     }
   }
 }

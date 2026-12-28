@@ -29,6 +29,14 @@ export interface DistanceParams {
   readonly echoSec: number;
   /** 風による揺れの量。1 で、1 km 先の音量の揺れが標準偏差 約 3 dB（高い音はその 2 倍）。 */
   readonly wind: number;
+  /** 8 台の左右の広がり。1 で、この距離から見た実際の位置どおり。0 で全部が中央。 */
+  readonly spread: number;
+  /** 反響の左右の違い。0 で左右同じ、1 で左右が別々の反響になる。 */
+  readonly echoWidth: number;
+  /** 近くの反響（まわりの建物や地面の短い反射）の量。直接音に対する大きさで、距離によらない。 */
+  readonly nearEcho: number;
+  /** 近くの反響が 60 dB 減るまでの時間 [s]。 */
+  readonly nearEchoSec: number;
 }
 
 /** 既定の距離は聴いて決めた値（docs/adr/0034-formants-by-ear.md）。反響と風の量は測定が無く、聴いて決める仮の値。 */
@@ -40,6 +48,11 @@ export const DEFAULT_DISTANCE: DistanceParams = {
   echo: 0.5,
   echoSec: 2.5,
   wind: 0.3,
+  // 左右の広がりと近くの反響は、聴いて決めるまで 0（何も変えない。docs/adr/0035-stereo-width-and-near-echo.md）。
+  spread: 0,
+  echoWidth: 0,
+  nearEcho: 0,
+  nearEchoSec: 1,
 };
 
 /**
@@ -101,6 +114,18 @@ export function spreadingGain(p: Pick<DistanceParams, 'distanceM' | 'spreading'>
   return (REFERENCE_DISTANCE_M / Math.max(REFERENCE_DISTANCE_M, p.distanceM)) ** p.spreading;
 }
 
+/** 左右のスピーカーを置く角度（正面から片側 30°）の正接。 */
+const SPEAKER_TAN = Math.tan(Math.PI / 6);
+
+/**
+ * 音源の左右の位置 x [m]（聴く人から見て右が正）を、距離 distanceM から見た −1（左）〜 1（右）の位置にする。
+ * 正接則：スピーカーの方向（30°）で ±1。遠いほど中央に集まる。
+ */
+export function sourcePan(x: number, p: Pick<DistanceParams, 'distanceM' | 'spread'>): number {
+  const pan = (p.spread * x) / Math.max(REFERENCE_DISTANCE_M, p.distanceM) / SPEAKER_TAN;
+  return pan < -1 ? -1 : pan > 1 ? 1 : pan;
+}
+
 /** 反響の割合が、十分遠いときの半分になる道のり [m]。 */
 const ECHO_HALF_PATH_M = 200;
 
@@ -120,6 +145,9 @@ export function windDepthDb(p: Pick<DistanceParams, 'distanceM' | 'wind'>): numb
 const ECHO_DELAYS_SEC = [0.1531, 0.2113, 0.2687, 0.3491] as const;
 /** 反響の高域の減り（遅延線を回るたびに掛かる 1 次ローパス）[Hz]。 */
 const ECHO_DAMPING_HZ = 2500;
+/** 近くの反響の遅延線の長さ [s]。8〜28 m の道のりにあたる。数を増やして、鳴り続ける音に癖がつくのを抑える。 */
+const NEAR_DELAYS_SEC = [0.0233, 0.0297, 0.0371, 0.0437, 0.0529, 0.0613, 0.0719, 0.0827] as const;
+const NEAR_DAMPING_HZ = 5000;
 /** 風の揺れを分ける境目 [Hz]。これより上は 2 倍揺れる。 */
 const WIND_SPLIT_HZ = 700;
 /** パラメータを変えたときに、利得とタップをならす時定数 [s]。 */
@@ -165,9 +193,90 @@ class SlowNoise {
   }
 }
 
+/**
+ * 反響。長さの違う遅延線（2 のべきの本数）の出力を、アダマール行列（直交）で混ぜて戻す。
+ * 1 サンプルごとに step を呼ぶと、mid（左右共通）と side（左右の差）に出力が入る。side は遅延線の符号を互い違いに
+ * 足したもので、mid とほぼ無相関になる。
+ */
+class Echo {
+  mid = 0;
+  side = 0;
+  private readonly lines: Float32Array[];
+  private readonly pos: Int32Array;
+  private readonly damp: Float64Array;
+  private readonly tap: Float64Array;
+  private readonly gains: Float64Array;
+  private readonly damping: number;
+  /** 直交行列と出力の和の正規化（1/√本数）。 */
+  private readonly scale: number;
+  private norm = 0;
+  private ringing = false;
+
+  constructor(
+    private readonly delays: readonly number[],
+    dampingHz: number,
+    sampleRate: number,
+  ) {
+    this.lines = delays.map((sec) => new Float32Array(Math.round(sec * sampleRate)));
+    this.pos = new Int32Array(delays.length);
+    this.damp = new Float64Array(delays.length);
+    this.tap = new Float64Array(delays.length);
+    this.gains = new Float64Array(delays.length);
+    this.damping = 1 - Math.exp((-2 * Math.PI * dampingHz) / sampleRate);
+    this.scale = 1 / Math.sqrt(delays.length);
+  }
+
+  /** 60 dB 減るまでの時間 [s]。1 周で 10^(−3·遅延/sec) 倍。定常な音での大きさが時間によらないように、√(1 − g²) で割り戻す。 */
+  setDecay(sec: number): void {
+    let meanSquare = 0;
+    this.delays.forEach((d, i) => {
+      const g = 10 ** ((-3 * d) / Math.max(0.05, sec));
+      this.gains[i] = g;
+      meanSquare += (g * g) / this.delays.length;
+    });
+    this.norm = Math.sqrt(1 - meanSquare);
+  }
+
+  /** 入力 x を量 wet で入れる。一度でも鳴らしたら、量を 0 に戻しても残りが消えるまで回し続ける。 */
+  step(x: number, wet: number): void {
+    if (wet <= 1e-6 && !this.ringing) return;
+    this.ringing = true;
+    const { lines, pos, damp, tap, gains } = this;
+    const size = lines.length;
+    let mid = 0;
+    let side = 0;
+    for (let i = 0; i < size; i += 1) {
+      const s = lines[i]![pos[i]!] as number;
+      mid += s;
+      side += i % 2 === 0 ? s : -s;
+      tap[i] = damp[i] = damp[i]! + (s * gains[i]! - damp[i]!) * this.damping;
+    }
+    this.mid = mid * this.scale * this.norm;
+    this.side = side * this.scale * this.norm;
+    // 高速アダマール変換
+    for (let h = 1; h < size; h *= 2) {
+      for (let i = 0; i < size; i += h * 2) {
+        for (let j = i; j < i + h; j += 1) {
+          const a = tap[j]!;
+          const b = tap[j + h]!;
+          tap[j] = a + b;
+          tap[j + h] = a - b;
+        }
+      }
+    }
+    const input = x * wet;
+    for (let i = 0; i < size; i += 1) {
+      const line = lines[i]!;
+      line[pos[i]!] = input + tap[i]! * this.scale;
+      pos[i] = pos[i]! + 1 === line.length ? 0 : pos[i]! + 1;
+    }
+  }
+}
+
 export class DistanceProcessor {
   private params: DistanceParams;
   private readonly history = new Float32Array(HISTORY);
+  private readonly historyRight = new Float32Array(HISTORY);
   private pos = 0;
   private taps: Float64Array;
   private tapsTarget: Float64Array;
@@ -180,18 +289,19 @@ export class DistanceProcessor {
   private depthTarget: number;
   private readonly smooth: number;
   // 反響
-  private readonly lines: Float32Array[];
-  private readonly linePos: number[];
-  private readonly lineDamp: number[];
-  private lineGain: number[] = [];
-  private wetNorm = 0;
-  private readonly damping: number;
+  private readonly far: Echo;
+  private readonly near: Echo;
+  private nearWet: number;
+  private nearWetTarget: number;
+  private echoWidth: number;
+  private echoWidthTarget: number;
   // 風
   private readonly windSlow: SlowNoise;
   private readonly windFast: SlowNoise;
   private readonly windHigh: SlowNoise;
   private readonly split: number;
   private splitState = 0;
+  private splitStateRight = 0;
 
   constructor(
     private readonly sampleRate: number,
@@ -199,11 +309,9 @@ export class DistanceProcessor {
   ) {
     this.params = params;
     this.smooth = 1 - Math.exp(-1 / (SMOOTH_SEC * sampleRate));
-    this.damping = 1 - Math.exp((-2 * Math.PI * ECHO_DAMPING_HZ) / sampleRate);
     this.split = 1 - Math.exp((-2 * Math.PI * WIND_SPLIT_HZ) / sampleRate);
-    this.lines = ECHO_DELAYS_SEC.map((sec) => new Float32Array(Math.round(sec * sampleRate)));
-    this.linePos = this.lines.map(() => 0);
-    this.lineDamp = this.lines.map(() => 0);
+    this.far = new Echo(ECHO_DELAYS_SEC, ECHO_DAMPING_HZ, sampleRate);
+    this.near = new Echo(NEAR_DELAYS_SEC, NEAR_DAMPING_HZ, sampleRate);
     this.windSlow = new SlowNoise(1.9, sampleRate, 0x1234567);
     this.windFast = new SlowNoise(0.43, sampleRate, 0x89abcde);
     this.windHigh = new SlowNoise(0.61, sampleRate, 0x3c6ef37);
@@ -211,6 +319,8 @@ export class DistanceProcessor {
     this.taps = Float64Array.from(this.tapsTarget);
     this.gain = this.gainTarget = spreadingGain(params);
     this.wet = this.wetTarget = echoLevel(params);
+    this.nearWet = this.nearWetTarget = params.nearEcho;
+    this.echoWidth = this.echoWidthTarget = params.echoWidth;
     this.depth = this.depthTarget = windDepthDb(params);
     this.updateEcho();
   }
@@ -221,11 +331,8 @@ export class DistanceProcessor {
   }
 
   private updateEcho(): void {
-    // 1 周で 10^(−3·遅延/echoSec) 倍。定常な音での反響の大きさが echoSec によらないように、√(1 − g²) で割り戻す。
-    const sec = Math.max(0.05, this.params.echoSec);
-    this.lineGain = ECHO_DELAYS_SEC.map((d) => 10 ** ((-3 * d) / sec));
-    const meanSquare = this.lineGain.reduce((a, g) => a + g * g, 0) / this.lineGain.length;
-    this.wetNorm = Math.sqrt(1 - meanSquare);
+    this.far.setDecay(this.params.echoSec);
+    this.near.setDecay(this.params.nearEchoSec);
   }
 
   /** パラメータを差し替える。利得とタップは少しずつ移るので、鳴らしながら変えられる。 */
@@ -238,12 +345,14 @@ export class DistanceProcessor {
     }
     this.gainTarget = spreadingGain(params);
     this.wetTarget = echoLevel(params);
+    this.nearWetTarget = params.nearEcho;
+    this.echoWidthTarget = params.echoWidth;
     this.depthTarget = windDepthDb(params);
     this.updateEcho();
   }
 
-  /** buf をその場で書き換える。 */
-  process(buf: Float32Array): void {
+  /** その場で書き換える。right を渡さなければ 1 チャンネル（左右の違いは出ない）。 */
+  process(buf: Float32Array, right?: Float32Array): void {
     if (!this.tapsSettled) {
       // タップはブロックごとに目標へ寄せる。
       const a = 1 - Math.exp(-buf.length / (SMOOTH_SEC * this.sampleRate));
@@ -258,12 +367,14 @@ export class DistanceProcessor {
         this.tapsSettled = true;
       }
     }
-    const { history, taps, lines, linePos, lineDamp, lineGain } = this;
+    const { history, historyRight, taps, far, near } = this;
     const mask = HISTORY - 1;
     const dbToLog = Math.LN10 / 20;
     for (let n = 0; n < buf.length; n += 1) {
       this.gain += (this.gainTarget - this.gain) * this.smooth;
       this.wet += (this.wetTarget - this.wet) * this.smooth;
+      this.nearWet += (this.nearWetTarget - this.nearWet) * this.smooth;
+      this.echoWidth += (this.echoWidthTarget - this.echoWidth) * this.smooth;
       this.depth += (this.depthTarget - this.depth) * this.smooth;
 
       // 空気の吸収
@@ -272,40 +383,40 @@ export class DistanceProcessor {
       let y = 0;
       for (let k = 0; k < FIR_TAPS; k += 1) y += (taps[k] as number) * (history[(this.pos - k) & mask] as number);
       y *= this.gain;
+      let z = y;
+      if (right) {
+        historyRight[this.pos] = right[n] as number;
+        z = 0;
+        for (let k = 0; k < FIR_TAPS; k += 1) z += (taps[k] as number) * (historyRight[(this.pos - k) & mask] as number);
+        z *= this.gain;
+      }
 
-      // 風：低い音と高い音に分けて、別々に揺らす
+      // 風：低い音と高い音に分けて、別々に揺らす（左右は同じ揺れ）
       if (this.depth > 1e-6) {
         const slow = 0.8 * this.windSlow.next() + 0.6 * this.windFast.next();
         const high = 0.6 * slow + 0.8 * this.windHigh.next();
+        const lowGain = Math.exp(this.depth * slow * dbToLog);
+        const highGain = Math.exp(2 * this.depth * high * dbToLog);
         this.splitState += (y - this.splitState) * this.split;
-        const low = this.splitState;
-        y = low * Math.exp(this.depth * slow * dbToLog) + (y - low) * Math.exp(2 * this.depth * high * dbToLog);
+        y = this.splitState * lowGain + (y - this.splitState) * highGain;
+        this.splitStateRight += (z - this.splitStateRight) * this.split;
+        z = this.splitStateRight * lowGain + (z - this.splitStateRight) * highGain;
       }
 
-      // 反響：4 本の遅延線を、アダマール行列（直交）で混ぜて戻す
-      let out = y;
-      if (this.wet > 1e-6 || this.echoRinging) {
-        let s0 = lines[0]![linePos[0]!] as number;
-        let s1 = lines[1]![linePos[1]!] as number;
-        let s2 = lines[2]![linePos[2]!] as number;
-        let s3 = lines[3]![linePos[3]!] as number;
-        out += (s0 + s1 + s2 + s3) * 0.5 * this.wetNorm;
-        s0 = lineDamp[0] = lineDamp[0]! + (s0 * lineGain[0]! - lineDamp[0]!) * this.damping;
-        s1 = lineDamp[1] = lineDamp[1]! + (s1 * lineGain[1]! - lineDamp[1]!) * this.damping;
-        s2 = lineDamp[2] = lineDamp[2]! + (s2 * lineGain[2]! - lineDamp[2]!) * this.damping;
-        s3 = lineDamp[3] = lineDamp[3]! + (s3 * lineGain[3]! - lineDamp[3]!) * this.damping;
-        const x = y * this.wet;
-        lines[0]![linePos[0]!] = x + (s0 + s1 + s2 + s3) * 0.5;
-        lines[1]![linePos[1]!] = x + (s0 - s1 + s2 - s3) * 0.5;
-        lines[2]![linePos[2]!] = x + (s0 + s1 - s2 - s3) * 0.5;
-        lines[3]![linePos[3]!] = x + (s0 - s1 - s2 + s3) * 0.5;
-        for (let i = 0; i < 4; i += 1) linePos[i] = linePos[i]! + 1 === lines[i]!.length ? 0 : linePos[i]! + 1;
-        this.echoRinging = true;
+      // 反響：中央の音から作り、左右の違いは反響の側で付ける。広げても左右それぞれの大きさは変えない
+      const x = right ? (y + z) * 0.5 : y;
+      far.step(x, this.wet);
+      near.step(x, this.nearWet);
+      const width = right ? this.echoWidth : 0;
+      const level = 1 / Math.sqrt(1 + width * width);
+      const mid = (far.mid + near.mid) * level;
+      const side = (far.side + near.side) * level * width;
+      const l = y + mid + side;
+      buf[n] = l > 1 ? 1 : l < -1 ? -1 : l;
+      if (right) {
+        const rr = z + mid - side;
+        right[n] = rr > 1 ? 1 : rr < -1 ? -1 : rr;
       }
-      buf[n] = out > 1 ? 1 : out < -1 ? -1 : out;
     }
   }
-
-  /** 一度でも反響を回したら、量を 0 に戻しても残りが消えるまで回し続ける。 */
-  private echoRinging = false;
 }

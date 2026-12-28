@@ -39,6 +39,7 @@
 | [0032](0032-parametric-eq.md) | 仕上げのパラメトリックイコライザーを、合成の最後に入れる | 採用 |
 | [0033](0033-quieter-jet-noise.md) | 気流のノイズを、聴いて減らす | 採用 |
 | [0034](0034-formants-by-ear.md) | フォルマントと聴く距離の既定値を、聴いて決める | 採用 |
+| [0035](0035-stereo-width-and-near-echo.md) | 出力をステレオにし、左右の広がりと近くの反響を足す | 採用（既定の量は 0） |
 
 `docs/music-siren-project.md`（調査メモ）と `docs/handoff-2026-10-28.md`（引き継ぎ）は ADR 以前の文書として残す。
 内容が ADR と食い違うときは ADR を優先する。

@@ -95,7 +95,7 @@ describe('吸収の FIR', () => {
 describe('DistanceProcessor', () => {
   it('基準の距離では、入力がそのまま（FIR の遅れだけずれて）出る', () => {
     const input = sine(480, 4800);
-    const out = run(DEFAULT_DISTANCE, input);
+    const out = run({ ...DEFAULT_DISTANCE, distanceM: REFERENCE_DISTANCE_M }, input);
     for (let n = 0; n < LATENCY; n += 1) expect(out[n]).toBe(0);
     for (let n = LATENCY; n < out.length; n += 1) expect(out[n]).toBe(input[n - LATENCY]);
   });

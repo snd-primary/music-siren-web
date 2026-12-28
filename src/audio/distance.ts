@@ -31,9 +31,9 @@ export interface DistanceParams {
   readonly wind: number;
 }
 
-/** 既定は基準の距離（＝何も掛からない）。反響と風の量は測定が無く、聴いて決める仮の値。 */
+/** 既定の距離は聴いて決めた値（docs/adr/0034-formants-by-ear.md）。反響と風の量は測定が無く、聴いて決める仮の値。 */
 export const DEFAULT_DISTANCE: DistanceParams = {
-  distanceM: REFERENCE_DISTANCE_M,
+  distanceM: 5,
   spreading: 0.5,
   temperatureC: 20,
   humidityPct: 60,

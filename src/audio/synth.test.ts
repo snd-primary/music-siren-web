@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SYNTH, SirenSynth, portArea, rotorPattern } from './synth';
+import { DEFAULT_SYNTH, SirenSynth, portArea, rotorPattern, type SynthParams } from './synth';
 
 const SR = 48000;
 
@@ -35,6 +35,15 @@ function render(synth: SirenSynth, samples: number): Float32Array {
   return out;
 }
 
+/**
+ * 伊賀の映像と録音に当てはめたフォルマント（docs/adr/0031-brighter-timbre.md）。既定値は聴いて決め直した（0034）ので、
+ * 実機の測定と比べるテストではこちらを使う。
+ */
+const IGA_FORMANTS = [
+  { hz: 565, gainDb: 18.5, q: 4.1 },
+  { hz: 1290, gainDb: -30, q: 1.45 },
+];
+
 describe('SirenSynth', () => {
   it('漏れが無ければ、カバーが閉じていれば無音', () => {
     const synth = new SirenSynth({ ...DEFAULT_SYNTH, leak: 0, sampleRate: SR, nominalRps: 60, sirens: [{ ports: 8, ratio: 1 }] });
@@ -56,7 +65,8 @@ describe('SirenSynth', () => {
   });
 
   it('右軸（3/4）の 15 ポートは 675Hz', () => {
-    const synth = new SirenSynth({ ...DEFAULT_SYNTH, jet: 0, sampleRate: SR, nominalRps: 60, sirens: [{ ports: 15, ratio: 0.75 }] });
+    // 720 Hz には窓の不ぞろいの側帯波（675 + 軸の 45 Hz）が立つので、音程だけを見るために切る。
+    const synth = new SirenSynth({ ...DEFAULT_SYNTH, jet: 0, irregularity: 0, sampleRate: SR, nominalRps: 60, sirens: [{ ports: 15, ratio: 0.75 }] });
     synth.setTarget({ motorRps: 60, covers: [1] });
     render(synth, SR / 2);
     const out = render(synth, SR / 2);
@@ -81,9 +91,9 @@ describe('SirenSynth', () => {
   const IGA_RPS = 60 * 0.98694;
   /** 開いたカバーの停止位置（mechanism/simulation.ts の restAngle）。 */
   const REST = 0.9;
-  /** 伊賀機のサイレン 1 台だけを開いた音（カバーは停止位置）。 */
-  function igaSolo(index: number, jet = 0, cover = REST): Float32Array {
-    const synth = new SirenSynth({ ...DEFAULT_SYNTH, jet, gain: 0.02, sampleRate: SR, nominalRps: 60, sirens: IGA });
+  /** 伊賀機のサイレン 1 台だけを開いた音（カバーは停止位置）。音色は録音への当てはめ。 */
+  function igaSolo(index: number, jet = 0, cover = REST, formants: SynthParams['formants'] = IGA_FORMANTS): Float32Array {
+    const synth = new SirenSynth({ ...DEFAULT_SYNTH, jet, formants, gain: 0.02, sampleRate: SR, nominalRps: 60, sirens: IGA });
     synth.setTarget({ motorRps: IGA_RPS, covers: IGA.map((_, i) => (i === index ? cover : 0)) });
     render(synth, SR / 2);
     return render(synth, SR);
@@ -124,18 +134,18 @@ describe('SirenSynth', () => {
     expect(near - far).toBeLessThan(10);
   });
 
-  it('気流のノイズ：全開の音に対する総量は、8 音の平均で −32〜−25 dB（聴いて決めた量。docs/adr/0033-quieter-jet-noise.md）', () => {
+  it('気流のノイズ：全開の音に対する総量は、8 音の平均で −28〜−20 dB（聴いて決めた量。docs/adr/0033-quieter-jet-noise.md、0034）', () => {
     const power = (x: Float32Array) => x.reduce((acc, v) => acc + v * v, 0) / x.length;
     let tone = 0;
     let noise = 0;
     for (let i = 0; i < IGA.length; i += 1) {
-      const t = power(igaSolo(i));
+      const t = power(igaSolo(i, 0, REST, DEFAULT_SYNTH.formants));
       tone += t;
-      noise += power(igaSolo(i, DEFAULT_SYNTH.jet)) - t;
+      noise += power(igaSolo(i, DEFAULT_SYNTH.jet, REST, DEFAULT_SYNTH.formants)) - t;
     }
     const db = 10 * Math.log10(noise / tone);
-    expect(db).toBeGreaterThan(-32);
-    expect(db).toBeLessThan(-25);
+    expect(db).toBeGreaterThan(-28);
+    expect(db).toBeLessThan(-20);
   });
 
   it('気流のノイズは高域ほど弱い（8 kHz は 1 kHz より 15 dB 以上低い）', () => {
@@ -272,7 +282,7 @@ describe('SirenSynth', () => {
   });
 
   it('音色のパラメータは鳴らしながら差し替えられる（位相は保たれ、音が途切れない）', () => {
-    const synth = new SirenSynth({ ...DEFAULT_SYNTH, jet: 0, sampleRate: SR, nominalRps: 60, sirens: [{ ports: 8, ratio: 1 }] });
+    const synth = new SirenSynth({ ...DEFAULT_SYNTH, jet: 0, formants: IGA_FORMANTS, sampleRate: SR, nominalRps: 60, sirens: [{ ports: 8, ratio: 1 }] });
     synth.setTarget({ motorRps: 60, covers: [0.9] });
     render(synth, SR / 2);
     const before = render(synth, SR / 2);

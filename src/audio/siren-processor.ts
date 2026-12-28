@@ -3,6 +3,7 @@
 // SirenSynth で毎サンプル合成する。設定（サイレンの構成）と音色のパラメータも message で受け取る。
 // 合成のあとに、聴く位置までの距離（DistanceProcessor）を掛ける。
 import { DEFAULT_DISTANCE, DistanceProcessor, sourcePan, type DistanceParams } from './distance';
+import { StallFade } from './stall-fade';
 import { SirenSynth, type SynthConfig, type SynthParams, type SynthTarget } from './synth';
 
 export type ProcessorMessage =
@@ -11,11 +12,16 @@ export type ProcessorMessage =
   | { readonly type: 'distance'; readonly params: DistanceParams }
   | { readonly type: 'target'; readonly target: SynthTarget };
 
+/** 何ブロック（128 サンプル）ごとに、時間が進んだ合図をメインスレッドに送るか。48 kHz で約 11 ms。 */
+const TICK_BLOCKS = 4;
+
 class SirenProcessor extends AudioWorkletProcessor {
   private synth: SirenSynth | null = null;
   private readonly distance = new DistanceProcessor(sampleRate);
   private distanceParams: DistanceParams = DEFAULT_DISTANCE;
   private positions: readonly number[] = [];
+  private blocks = 0;
+  private readonly stall = new StallFade(sampleRate);
 
   constructor() {
     super();
@@ -30,7 +36,10 @@ class SirenProcessor extends AudioWorkletProcessor {
         this.distanceParams = msg.params;
         this.distance.setParams(msg.params);
         this.updatePans();
-      } else if (msg.type === 'target') this.synth?.setTarget(msg.target);
+      } else if (msg.type === 'target') {
+        this.synth?.setTarget(msg.target);
+        this.stall.updated();
+      }
     };
   }
 
@@ -39,6 +48,8 @@ class SirenProcessor extends AudioWorkletProcessor {
   }
 
   override process(_inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
+    // タブが隠れて描画が止まっても、この合図で機構を進める（pacer.ts）
+    if (++this.blocks % TICK_BLOCKS === 0) this.port.postMessage(null);
     const channels = outputs[0];
     const first = channels?.[0];
     if (!first) return true;
@@ -46,6 +57,7 @@ class SirenProcessor extends AudioWorkletProcessor {
     if (this.synth) this.synth.render(first, second);
     else for (const channel of channels) channel.fill(0);
     this.distance.process(first, second);
+    this.stall.process(first, second);
     return true;
   }
 }

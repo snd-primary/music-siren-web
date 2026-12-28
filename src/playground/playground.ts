@@ -1,8 +1,9 @@
-// 検証用のページ（#playground）。機構モデル（mechanism/）を requestAnimationFrame で進め、その状態を音響（audio/）に渡す。
+// 検証用のページ（#playground）。機構モデル（mechanism/）を描画ごとに進め（隠れているあいだは音の処理の合図で。audio/pacer.ts）、その状態を音響（audio/）に渡す。
 // 3D（scene/）も同じ状態を読む。
 import './playground.css';
 import page from './page.html?raw';
 import { AudioEngine } from '../audio/engine';
+import { Pacer } from '../audio/pacer';
 import { formatDegree, degreeRatio } from '../mechanism/degree';
 import { buildMachine, type Machine } from '../mechanism/machine';
 import { machineFrequencies, nominalMotorRps, sirenFrequency } from '../mechanism/pitch';
@@ -211,7 +212,7 @@ function rebuildProgram(): void {
 
 async function ensureAudio(): Promise<void> {
   if (!engine) {
-    engine = await AudioEngine.create();
+    engine = await AudioEngine.create(() => pacer.audioTick(performance.now()));
     panel.graph.setAnalyser(engine.createAnalyser());
     engine.setSynthParams(tuning.synth);
     engine.setDistanceParams(tuning.distance);
@@ -280,11 +281,8 @@ function updateReadout(): void {
   readout.textContent = `${mode}  モーター ${rps.toFixed(1)} rps（定常の ${pct.toFixed(0)}%）`;
 }
 
-let last = performance.now();
-function frame(now: number): void {
-  // 画面の描画が遅くても機構の時間は実時間に合わせる（2 ms 刻みで細分）。タブ切り替え後の大きな飛びだけ抑える。
-  const dt = Math.min(0.5, Math.max(0, (now - last) / 1000));
-  last = now;
+/** 機構を dt 秒進めて、音に渡す。画面には触れない（タブが隠れていても呼ばれる）。 */
+function advance(dt: number): void {
   // 駆動系は 2 ms 刻みで安定に積分する。
   if (autoState.phase !== 'idle') {
     const r = stepAutoplay(autoState, program, machine.sirens.length, DEFAULT_AUTO_PARAMS, dt, state.drive.rps === 0, manualKeys);
@@ -301,6 +299,11 @@ function frame(now: number): void {
   for (let i = 0; i < sub; i += 1) state = stepMachine(machine, state, input, params, dt / sub);
   if (autoState.phase === 'idle' && state.drive.rps === 0 && input.brake) input = { ...input, brake: false };
   engine?.update(state);
+}
+
+const pacer = new Pacer(advance, () => document.hidden, performance.now());
+function frame(now: number): void {
+  const dt = pacer.frame(now);
   view.update(state);
   view.updateCam(drum ? camDrumTurns(autoState, drum, DEFAULT_AUTO_PARAMS) : 0, dt);
   view.render();

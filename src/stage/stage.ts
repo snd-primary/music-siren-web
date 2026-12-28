@@ -4,6 +4,7 @@ import './stage.css';
 import page from './page.html?raw';
 import * as THREE from 'three';
 import { AudioEngine } from '../audio/engine';
+import { Pacer } from '../audio/pacer';
 import { DEFAULT_DISTANCE, REFERENCE_DISTANCE_M } from '../audio/distance';
 import { LYRICS, layoutLine, lineAt } from '../lyrics/lyrics';
 import { AUTO_IDLE, DEFAULT_AUTO_PARAMS, skipLeadIn, startAuto, stepAutoplay, stopAuto, type AutoState } from '../mechanism/autoplay';
@@ -174,7 +175,7 @@ const running = (): boolean => auto.phase === 'starting' || auto.phase === 'play
 
 async function ensureAudio(): Promise<void> {
   if (!engine) {
-    engine = await AudioEngine.create();
+    engine = await AudioEngine.create(() => frozen || pacer.audioTick(performance.now()));
     engine.setMachine(machine, nominalRps);
     engine.setVolume(Number(volume.value) / 100);
     engine.addWind(0.086); // 公園でのサイレンとの釣り合い（0037、0039）
@@ -238,24 +239,25 @@ function updateStatus(): void {
   document.body.classList.toggle('playing', auto.phase !== 'idle');
 }
 
-let last = performance.now();
 let frozen = false;
-function draw(dt: number): void {
+/** 機構と視点を dt 秒進めて、音に渡す。描画はしない（タブが隠れていても呼ばれる）。 */
+function step(dt: number): void {
   advance(dt);
   updateCamera(dt);
   engine?.update(state);
+  updateDistance();
+}
+function paint(dt: number): void {
   view.update(state);
   street.lamp = Math.min(1, state.drive.rps / nominalRps) ** 0.5;
   street.update(dt);
-  updateDistance();
   view.render();
   if (auto.phase === 'playing') updateLyrics((auto.t * song.bpm) / 60);
   updateStatus();
 }
+const pacer = new Pacer(step, () => document.hidden, performance.now());
 function frame(now: number): void {
-  const dt = Math.min(0.5, Math.max(0, (now - last) / 1000));
-  last = now;
-  if (!frozen) draw(dt);
+  if (!frozen) paint(pacer.frame(now));
   requestAnimationFrame(frame);
 }
 
@@ -311,7 +313,8 @@ if (import.meta.env.DEV) {
         lookAt.pitch = lookAt.toPitch = o.pitch ?? 0;
         street.lamp = Math.min(1, state.drive.rps / nominalRps);
         street.update(6);
-        draw(0.001);
+        step(0.001);
+        paint(0.001);
         if (o.at) {
           const d = controls.target.clone().sub(camera.position);
           camera.position.set(...o.at);
@@ -325,7 +328,6 @@ if (import.meta.env.DEV) {
 
 setPlace('park');
 requestAnimationFrame((t) => {
-  last = t;
   frame(t);
   veil.classList.remove('on');
 });

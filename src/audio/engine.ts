@@ -17,14 +17,20 @@ export class AudioEngine {
     private readonly volume: GainNode,
   ) {}
 
-  /** ユーザー操作のあとに呼ぶこと（自動再生の制限）。 */
-  static async create(): Promise<AudioEngine> {
+  /** ユーザー操作のあとに呼ぶこと（自動再生の制限）。onTick は音が動いているあいだ約 11 ms ごとに呼ばれ、タブが隠れても続く。 */
+  static async create(onTick: () => void): Promise<AudioEngine> {
     const context = new AudioContext({ latencyHint: 'interactive' });
     await context.audioWorklet.addModule(processorUrl);
     const node = new AudioWorkletNode(context, 'music-siren', { numberOfInputs: 0, outputChannelCount: [2] });
     const volume = context.createGain();
     node.connect(volume).connect(context.destination);
-    return new AudioEngine(context, node, volume);
+    node.port.onmessage = onTick;
+    const engine = new AudioEngine(context, node, volume);
+    // スマートフォンなどで、隠れているあいだに OS が音を止めていたら、戻ったときに続ける
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) engine.resume().catch(console.warn);
+    });
+    return engine;
   }
 
   async resume(): Promise<void> {

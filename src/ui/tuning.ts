@@ -2,8 +2,10 @@
 // 鳴らしながらスライダーで動かす。値はブラウザに保存し、既定値との差分を JSON で書き出せる
 // （聴いて決めた値を ADR とコードの既定値に戻すため）。
 import { DEFAULT_DISTANCE, REFERENCE_DISTANCE_M, type DistanceParams } from '../audio/distance';
+import { bypassEq, EQ_LOWPASS_OFF_HZ, type EqBandType } from '../audio/eq';
 import { DEFAULT_SYNTH, type SynthParams } from '../audio/synth';
 import { DEFAULT_COVER_PARAMS, type CoverParams } from '../mechanism/simulation';
+import { createEqGraph, type EqGraph } from './eq-graph';
 
 export interface Tuning {
   readonly synth: SynthParams;
@@ -38,7 +40,21 @@ const formantControls = (index: number, name: string): Control[] => [
   { group: 'フォルマント', label: `${name} Q`, path: ['synth', 'formants', index, 'q'], min: 0.3, max: 10, step: 0.1 },
 ];
 
+const EQ_GROUP = 'イコライザー';
+const EQ_NAMES: Record<EqBandType, string> = { lowshelf: '低域', peak: '山', highshelf: '高域', lowpass: 'ハイカット' };
+
+const eqControls = (): Control[] =>
+  DEFAULT_SYNTH.eq.flatMap((band, i) => {
+    const name = `${i + 1} ${EQ_NAMES[band.type]}`;
+    const at = (key: string): Path => ['synth', 'eq', i, key];
+    const hz: Control = { group: EQ_GROUP, label: `${name} 周波数`, path: at('hz'), min: 30, max: EQ_LOWPASS_OFF_HZ, step: 10, log: true, unit: 'Hz' };
+    const gain: Control = { group: EQ_GROUP, label: `${name} 利得`, path: at('gainDb'), min: -24, max: 12, step: 0.5, unit: 'dB' };
+    const q: Control = { group: EQ_GROUP, label: `${name} Q`, path: at('q'), min: 0.3, max: 10, step: 0.1 };
+    return band.type === 'lowpass' ? [hz, q] : [hz, gain, q];
+  });
+
 export const CONTROLS: readonly Control[] = [
+  ...eqControls(),
   { group: '聴く距離', label: '距離', path: ['distance', 'distanceM'], min: REFERENCE_DISTANCE_M, max: 5000, step: 1, log: true, unit: 'm' },
   { group: '聴く距離', label: '距離による音量の減り', path: ['distance', 'spreading'], min: 0, max: 1, step: 0.05 },
   { group: '聴く距離', label: '反響の量', path: ['distance', 'echo'], min: 0, max: 1.5, step: 0.05 },
@@ -88,7 +104,7 @@ export function setAt<T>(root: T, path: Path, value: number): T {
   return { ...root, [head]: child };
 }
 
-/** 既定値と違う値だけを取り出す（フォルマントは 1 つでも違えば配列ごと）。貼り付けて共有するためのもの。 */
+/** 既定値と違う値だけを取り出す（フォルマントとイコライザーは 1 つでも違えば配列ごと）。貼り付けて共有するためのもの。 */
 export function diffTuning(
   tuning: Tuning,
   base: Tuning = DEFAULT_TUNING,
@@ -116,6 +132,8 @@ export function applyDiff(diff: unknown, base: Tuning = DEFAULT_TUNING): Tuning 
   }
   return tuning;
 }
+
+const setEq = (t: Tuning, eq: SynthParams['eq']): Tuning => ({ ...t, synth: { ...t.synth, eq } });
 
 const STORAGE_KEY = 'music-siren-tuning-v1';
 
@@ -147,10 +165,13 @@ const fromSlider = (c: Control, pos: number): number => {
 
 /**
  * パネルを root の中に作る。値が変わるたびに onChange を呼ぶ。保存してあった値を返すので、
- * 呼び出し側は最初にそれを適用する。
+ * 呼び出し側は最初にそれを適用する。graph は、鳴っている音を後ろに描くための口を渡す先。
  */
-export function createTuningPanel(root: HTMLElement, onChange: (tuning: Tuning) => void): Tuning {
+export function createTuningPanel(root: HTMLElement, onChange: (tuning: Tuning) => void): { tuning: Tuning; graph: EqGraph } {
   let tuning = load();
+  /** イコライザーを一時的に切っているか。聴き比べ用で、保存も書き出しもしない。 */
+  let bypass = false;
+  const emit = (): void => onChange(bypass ? setEq(tuning, bypassEq(tuning.synth.eq)) : tuning);
   const rows: { control: Control; slider: HTMLInputElement; number: HTMLInputElement; row: HTMLElement }[] = [];
   const output = document.createElement('pre');
   output.className = 'tuning-output';
@@ -162,6 +183,7 @@ export function createTuningPanel(root: HTMLElement, onChange: (tuning: Tuning) 
       if (document.activeElement !== number) number.value = v.toFixed(digits(control.step));
       row.classList.toggle('changed', v !== getAt(DEFAULT_TUNING, control.path));
     }
+    graph.setBands(tuning.synth.eq, bypass);
     const diff = diffTuning(tuning);
     output.textContent = Object.keys(diff).length ? JSON.stringify(diff, null, 2) : '（既定値のまま）';
   };
@@ -170,18 +192,64 @@ export function createTuningPanel(root: HTMLElement, onChange: (tuning: Tuning) 
     tuning = setAt(tuning, control.path, snap(control, value));
     save(tuning);
     refresh();
-    onChange(tuning);
+    emit();
   };
+  const setPath = (path: Path, value: number): void => {
+    const control = CONTROLS.find((c) => c.path.join() === path.join());
+    if (control) set(control, value);
+  };
+  const graph = createEqGraph({
+    set: (band, key, value) => setPath(['synth', 'eq', band, key], value),
+    reset: (band) => {
+      for (const key of ['hz', 'gainDb', 'q']) {
+        const path: Path = ['synth', 'eq', band, key];
+        setPath(path, getAt(DEFAULT_TUNING, path));
+      }
+    },
+  });
+  root.append(eqSection());
+
+  function eqSection(): HTMLElement {
+    const box = document.createElement('div');
+    box.className = 'eq';
+    const label = document.createElement('label');
+    const on = document.createElement('input');
+    on.type = 'checkbox';
+    on.id = 'eq-on';
+    on.checked = true;
+    on.addEventListener('change', () => {
+      bypass = !on.checked;
+      refresh();
+      emit();
+    });
+    label.append(on, ' イコライザーを効かせる（外すと元の音）');
+    const flat = document.createElement('button');
+    flat.textContent = 'イコライザーだけ既定値に戻す';
+    flat.addEventListener('click', () => {
+      tuning = setEq(tuning, DEFAULT_TUNING.synth.eq);
+      save(tuning);
+      refresh();
+      emit();
+    });
+    const bar = document.createElement('div');
+    bar.className = 'eq-bar';
+    bar.append(label, flat);
+    const help = document.createElement('small');
+    help.textContent = '点をドラッグ：左右で周波数、上下で利得。ホイール：効く幅（Q）。ダブルクリック：その点を戻す。6 はハイカットで、左へ動かすほど高い音が消える。';
+    box.append(bar, graph.canvas, help);
+    return box;
+  }
 
   let group: HTMLElement | null = null;
   let groupName = '';
   for (const control of CONTROLS) {
     if (control.group !== groupName) {
       groupName = control.group;
-      group = document.createElement('div');
+      const folded = groupName === EQ_GROUP; // 上のグラフで動かせるので、数値の欄はたたんでおく
+      group = document.createElement(folded ? 'details' : 'div');
       group.className = 'tuning-group';
-      const title = document.createElement('h3');
-      title.textContent = groupName;
+      const title = document.createElement(folded ? 'summary' : 'h3');
+      title.textContent = folded ? `${groupName}（数値で動かす）` : groupName;
       group.append(title);
       root.append(group);
     }
@@ -216,7 +284,7 @@ export function createTuningPanel(root: HTMLElement, onChange: (tuning: Tuning) 
     tuning = DEFAULT_TUNING;
     save(tuning);
     refresh();
-    onChange(tuning);
+    emit();
   });
   const copy = document.createElement('button');
   copy.textContent = '変更した値をコピー';
@@ -232,5 +300,5 @@ export function createTuningPanel(root: HTMLElement, onChange: (tuning: Tuning) 
   root.append(buttons, note, output);
 
   refresh();
-  return tuning;
+  return { tuning, graph };
 }

@@ -90,12 +90,13 @@ async function loadKeyLabels(): Promise<void> {
 
 let machine: Machine = buildMachine(PRESETS[0]!);
 /** 音の調整パネルの値（合成と開閉カバー）。鳴らしながら変わる。 */
-let tuning: Tuning = createTuningPanel($<HTMLElement>('#tuning'), (t) => {
+const panel = createTuningPanel($<HTMLElement>('#tuning'), (t) => {
   tuning = t;
   params = { ...params, cover: t.cover };
   engine?.setSynthParams(t.synth);
   engine?.setDistanceParams(t.distance);
 });
+let tuning: Tuning = panel.tuning;
 let params: MachineParams = { ...DEFAULT_MACHINE_PARAMS, cover: tuning.cover };
 let state: MachineState = initialMachineState(machine, params);
 let input: MachineInput = { power: false, brake: false, keys: machine.sirens.map(() => false) };
@@ -211,6 +212,7 @@ function rebuildProgram(): void {
 async function ensureAudio(): Promise<void> {
   if (!engine) {
     engine = await AudioEngine.create();
+    panel.graph.setAnalyser(engine.createAnalyser());
     engine.setSynthParams(tuning.synth);
     engine.setDistanceParams(tuning.distance);
     engine.setMachine(machine, nominalRps());
@@ -303,6 +305,7 @@ function frame(now: number): void {
   view.updateCam(drum ? camDrumTurns(autoState, drum, DEFAULT_AUTO_PARAMS) : 0, dt);
   view.render();
   updateReadout();
+  panel.graph.draw();
   requestAnimationFrame(frame);
 }
 

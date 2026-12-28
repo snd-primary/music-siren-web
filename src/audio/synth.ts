@@ -32,6 +32,7 @@
 // g はサイレンごとに決まった形（rotorPattern）で、時間では変わらない。
 
 import { ACOUSTIC_WINDOW_WIDTH } from '../mechanism/port';
+import { eqCoefficients, FLAT_EQ, type EqBand } from './eq';
 
 export interface SynthSirenConfig {
   /** ポート数。 */
@@ -75,6 +76,8 @@ export interface SynthConfig {
   readonly jetCutoffHz: number;
   /** 固定の共鳴（フォルマント）。全サイレンの音の和に直列に掛ける（気流のノイズには掛けない）。 */
   readonly formants: readonly Formant[];
+  /** 仕上げのイコライザー。音と気流のノイズの和に掛ける（0032）。 */
+  readonly eq: readonly EqBand[];
 }
 
 /** 音色のパラメータ（機械の構成とサンプリング周波数を除いたもの）。鳴らしながら変えられる。 */
@@ -102,6 +105,7 @@ export const DEFAULT_SYNTH: SynthParams = {
     { hz: 565, gainDb: 18.5, q: 4.1 },
     { hz: 1290, gainDb: -30, q: 1.45 },
   ],
+  eq: FLAT_EQ,
 };
 
 /** RBJ のピーキング・フィルタの係数（a0 で正規化）。[b0, b1, b2, a1, a2]。 */
@@ -163,6 +167,18 @@ export function rotorPattern(sirenIndex: number, turn: number): number {
   return g;
 }
 
+/** 2 次フィルタの直列（転置直接形 II）を 1 サンプル進める。係数は 5 個ずつ、状態は 2 個ずつ。 */
+function biquads(input: number, coef: Float64Array, state: Float64Array): number {
+  let y = input;
+  for (let c = 0, z = 0; c < coef.length; c += 5, z += 2) {
+    const x = y;
+    y = (coef[c] as number) * x + (state[z] as number);
+    state[z] = (coef[c + 1] as number) * x - (coef[c + 3] as number) * y + (state[z + 1] as number);
+    state[z + 1] = (coef[c + 2] as number) * x - (coef[c + 4] as number) * y;
+  }
+  return y;
+}
+
 export interface SynthTarget {
   readonly motorRps: number;
   /** 各サイレンの開閉カバーの開度（窓孔の重なり、0〜1）。 */
@@ -195,6 +211,9 @@ export class SirenSynth {
   /** フォルマントの係数（5 個ずつ）と状態（転置直接形 II、2 個ずつ）。 */
   private formantCoef = new Float64Array(0);
   private formantState = new Float64Array(0);
+  /** イコライザーの係数と状態。並びはフォルマントと同じ。 */
+  private eqCoef = new Float64Array(0);
+  private eqState = new Float64Array(0);
 
   constructor(private config: SynthConfig) {
     const n = config.sirens.length;
@@ -228,6 +247,8 @@ export class SirenSynth {
     this.formantCoef = new Float64Array(config.formants.flatMap((f) => peakingCoefficients(f, config.sampleRate)));
     // 段数が変わったときだけ状態を作り直す。
     if (this.formantState.length !== config.formants.length * 2) this.formantState = new Float64Array(config.formants.length * 2);
+    this.eqCoef = new Float64Array(config.eq.flatMap((b) => eqCoefficients(b, config.sampleRate)));
+    if (this.eqState.length !== config.eq.length * 2) this.eqState = new Float64Array(config.eq.length * 2);
   }
 
   setTarget(target: SynthTarget): void {
@@ -301,15 +322,9 @@ export class SirenSynth {
       this.jetState += (air - this.jetState) * this.jetLowpass;
       this.jetState2 += (this.jetState - this.jetState2) * this.jetLowpass;
       let y = this.lowpassState;
-      const fc = this.formantCoef;
-      const fs = this.formantState;
-      for (let c = 0, z = 0; c < fc.length; c += 5, z += 2) {
-        const x = y;
-        y = (fc[c] as number) * x + (fs[z] as number);
-        fs[z] = (fc[c + 1] as number) * x - (fc[c + 3] as number) * y + (fs[z + 1] as number);
-        fs[z + 1] = (fc[c + 2] as number) * x - (fc[c + 4] as number) * y;
-      }
-      out[n] = Math.tanh((y + this.jetState2) * gain * 4);
+      y = biquads(y, this.formantCoef, this.formantState);
+      y = biquads(y + this.jetState2, this.eqCoef, this.eqState);
+      out[n] = Math.tanh(y * gain * 4);
     }
   }
 }

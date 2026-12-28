@@ -35,6 +35,15 @@ export class AudioEngine {
     this.volume.gain.setTargetAtTime(gain, this.context.currentTime, 0.03);
   }
 
+  /** 音量を掛ける前の音の、周波数ごとの大きさを見るための口。 */
+  createAnalyser(): AnalyserNode {
+    const analyser = this.context.createAnalyser();
+    analyser.fftSize = 8192;
+    analyser.smoothingTimeConstant = 0.75;
+    this.node.connect(analyser);
+    return analyser;
+  }
+
   /** 風の音を足す。サイレンとは別の経路で、音量のつまみだけを共有する。 */
   addWind(level: number): void {
     const { context } = this;

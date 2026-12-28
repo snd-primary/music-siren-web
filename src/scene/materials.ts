@@ -1,5 +1,6 @@
 // 材質と手続きテクスチャ。外部の画像は使わず、ノイズから canvas に描く。
-// 色は伊賀機の映像から拾った（青緑の塗装、地金の固定カバー、ベージュの吸気側、錆色の軸受台とカバー）。
+// 色は伊賀機の映像から拾った（白っぽく褪せた青緑の塗装、地金の固定カバー、灰色がかった吸気側、
+// 灰みの黄土色の軸受台・カバー・ベース）。汚れは実物より控えめにしている（ADR 0041）。
 import * as THREE from 'three';
 
 type RGB = readonly [number, number, number];
@@ -167,6 +168,8 @@ function textured(o: MatOptions): THREE.MeshStandardMaterial {
 interface Weather {
   /** 錆の色。 */
   readonly rust: number;
+  /** 縁の色。省くと錆の色（塗装がはげて下地の出ている部品で変える）。 */
+  readonly edgeColor?: number;
   /** 縁の錆の強さ。 */
   readonly edge: number;
   /** 部品の下側の錆と汚れの強さ。 */
@@ -199,6 +202,7 @@ vWeatherNy = normalize(mat3(modelMatrix) * objectNormal).y;
 const WEATHER_FRAGMENT_DECL = /* glsl */ `
 uniform float uWeather;
 uniform vec3 uWeatherRust;
+uniform vec3 uWeatherEdge;
 uniform vec3 uWeatherDust;
 uniform vec4 uWeatherAmount;
 varying vec3 vPart;
@@ -240,11 +244,14 @@ const WEATHER_FRAGMENT_MAIN = /* glsl */ `
   float low = (1.0 - smoothstep(0.0, 18.0 + 90.0 * n2 * n2, vRise)) * sizeK;
   float under = smoothstep(0.2, 0.9, -ny);
   float up = smoothstep(0.75, 1.0, ny);
-  weatherRust = uWeather * clamp(uWeatherAmount.x * edge * (0.35 + 1.0 * n3) + uWeatherAmount.y * low * (0.25 + 0.9 * n3), 0.0, 1.0);
+  float edgeRust = uWeatherAmount.x * edge * (0.35 + 1.0 * n3);
+  float lowRust = uWeatherAmount.y * low * (0.25 + 0.9 * n3);
+  weatherRust = uWeather * clamp(edgeRust + lowRust, 0.0, 1.0);
+  vec3 rustColor = mix(uWeatherRust, uWeatherEdge, edgeRust / max(edgeRust + lowRust, 1e-4));
   float grime = uWeather * clamp(uWeatherAmount.z * under + 0.45 * uWeatherAmount.y * low, 0.0, 1.0);
   float dust = uWeather * uWeatherAmount.w * up * (0.35 + 0.65 * n1);
   vec3 wc = diffuseColor.rgb;
-  wc = mix(wc, uWeatherRust * (0.65 + 0.6 * n3), weatherRust);
+  wc = mix(wc, rustColor * (0.65 + 0.6 * n3), weatherRust);
   wc *= 1.0 - 0.5 * grime;
   wc = mix(wc, uWeatherDust, dust);
   diffuseColor.rgb = wc;
@@ -259,6 +266,7 @@ function weather(mat: THREE.MeshStandardMaterial, w: Weather, strength: { value:
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWeather = strength;
     shader.uniforms.uWeatherRust = { value: new THREE.Color(w.rust) };
+    shader.uniforms.uWeatherEdge = { value: new THREE.Color(w.edgeColor ?? w.rust) };
     shader.uniforms.uWeatherDust = { value: new THREE.Color(0xb4ad9e) };
     shader.uniforms.uWeatherAmount = { value: new THREE.Vector4(w.edge, w.low, w.under, w.dust) };
     shader.vertexShader = shader.vertexShader
@@ -329,10 +337,10 @@ export interface Materials {
 export function createMaterials(): Materials {
   const paint = textured({
     surface: {
-      base: [84, 112, 112],
-      grime: { color: [112, 126, 120], amount: 0.7 },
-      chips: { color: [170, 170, 162], amount: 0.1 },
-      rust: { color: [104, 72, 50], amount: 0.05 },
+      base: [128, 150, 146],
+      grime: { color: [158, 169, 164], amount: 0.7 },
+      chips: { color: [196, 192, 188], amount: 0.2 },
+      rust: { color: [136, 118, 100], amount: 0.04 },
       grain: 0.1,
       seed: 11,
     },
@@ -342,13 +350,13 @@ export function createMaterials(): Materials {
     repeat: 1,
   });
   const bare = textured({
-    surface: { base: [168, 152, 150], grime: { color: [128, 118, 112], amount: 0.6 }, rust: { color: [124, 88, 70], amount: 0.1 }, grain: 0.18, seed: 23 },
+    surface: { base: [186, 178, 176], grime: { color: [158, 150, 146], amount: 0.6 }, rust: { color: [146, 126, 112], amount: 0.06 }, grain: 0.18, seed: 23 },
     roughness: 0.55,
     metalness: 0.35,
     bumpScale: 1,
   });
   const shroud = textured({
-    surface: { base: [162, 150, 112], grime: { color: [136, 126, 98], amount: 0.5 }, grain: 0.08, seed: 31 },
+    surface: { base: [166, 159, 142], grime: { color: [146, 139, 124], amount: 0.5 }, grain: 0.08, seed: 31 },
     roughness: 0.7,
     bumpScale: 0.8,
   });
@@ -358,16 +366,16 @@ export function createMaterials(): Materials {
     metalness: 0.5,
   });
   const hub = textured({
-    surface: { base: [128, 66, 48], grime: { color: [92, 58, 46], amount: 0.6 }, chips: { color: [90, 80, 74], amount: 0.1 }, grain: 0.2, seed: 53 },
+    surface: { base: [128, 96, 82], grime: { color: [108, 88, 78], amount: 0.6 }, chips: { color: [90, 80, 74], amount: 0.1 }, grain: 0.2, seed: 53 },
     roughness: 0.75,
   });
   const cast = textured({
     surface: {
-      base: [124, 92, 50],
-      grime: { color: [104, 86, 58], amount: 0.6 },
-      rust: { color: [104, 62, 36], amount: 0.25 },
-      chips: { color: [120, 140, 128], amount: 0.06 },
-      grain: 0.3,
+      base: [140, 130, 109],
+      grime: { color: [130, 140, 124], amount: 0.65 },
+      rust: { color: [124, 98, 72], amount: 0.2 },
+      chips: { color: [142, 164, 154], amount: 0.2 },
+      grain: 0.2,
       seed: 61,
     },
     roughness: 0.88,
@@ -375,11 +383,11 @@ export function createMaterials(): Materials {
   });
   const base = textured({
     surface: {
-      base: [112, 114, 100],
-      grime: { color: [136, 132, 118], amount: 0.8 },
-      rust: { color: [112, 84, 48], amount: 0.14 },
-      chips: { color: [84, 108, 98], amount: 0.08 },
-      grain: 0.3,
+      base: [142, 133, 115],
+      grime: { color: [158, 154, 136], amount: 0.7 },
+      rust: { color: [134, 112, 86], amount: 0.18 },
+      chips: { color: [130, 152, 143], amount: 0.2 },
+      grain: 0.18,
       seed: 71,
     },
     roughness: 0.92,
@@ -387,18 +395,18 @@ export function createMaterials(): Materials {
     repeat: 1,
   });
   const box = textured({
-    surface: { base: [104, 80, 52], grime: { color: [124, 106, 80], amount: 0.5 }, rust: { color: [92, 56, 34], amount: 0.22 }, grain: 0.22, seed: 83 },
+    surface: { base: [126, 115, 95], grime: { color: [130, 136, 120], amount: 0.5 }, rust: { color: [120, 96, 72], amount: 0.22 }, grain: 0.14, seed: 83 },
     roughness: 0.85,
     bumpScale: 2,
   });
   const gearCase = textured({
-    surface: { base: [122, 118, 102], grime: { color: [146, 140, 122], amount: 0.7 }, rust: { color: [130, 110, 80], amount: 0.12 }, grain: 0.4, seed: 97 },
+    surface: { base: [142, 138, 124], grime: { color: [156, 152, 138], amount: 0.7 }, rust: { color: [138, 122, 98], amount: 0.12 }, grain: 0.22, seed: 97 },
     roughness: 0.95,
     bumpScale: 4,
     repeat: 1,
   });
   const motor = textured({
-    surface: { base: [142, 138, 118], grime: { color: [116, 112, 98], amount: 0.6 }, chips: { color: [110, 108, 100], amount: 0.05 }, grain: 0.15, seed: 101 },
+    surface: { base: [150, 148, 136], grime: { color: [130, 127, 116], amount: 0.6 }, chips: { color: [110, 108, 100], amount: 0.05 }, grain: 0.15, seed: 101 },
     roughness: 0.7,
     metalness: 0.1,
     bumpScale: 1.5,
@@ -413,18 +421,18 @@ export function createMaterials(): Materials {
   // 錆・汚れを縁と下側に寄せる（動かない部品だけ）。カップリングは回るので、掛ける前の電動機の材質を写して使う。
   const coupling = motor.clone();
   const strength = { value: 1 };
-  weather(paint, { rust: 0x6b4630, edge: 0.75, low: 0.3, under: 0.45, dust: 0.25 }, strength);
-  weather(cast, { rust: 0x4e2c1a, edge: 0.6, low: 0.65, under: 0.5, dust: 0.25 }, strength);
-  weather(base, { rust: 0x6e4a2a, edge: 0.7, low: 0.75, under: 0.5, dust: 0.3 }, strength);
-  weather(box, { rust: 0x4a2a18, edge: 0.7, low: 0.6, under: 0.5, dust: 0.2 }, strength);
-  weather(gearCase, { rust: 0x6a4a30, edge: 0.4, low: 0.5, under: 0.5, dust: 0.3 }, strength);
-  weather(motor, { rust: 0x6a4a30, edge: 0.3, low: 0.3, under: 0.5, dust: 0.35 }, strength);
+  weather(paint, { rust: 0x857362, edgeColor: 0xc4beb8, edge: 0.7, low: 0.2, under: 0.3, dust: 0.25 }, strength);
+  weather(cast, { rust: 0x745b44, edge: 0.45, low: 0.45, under: 0.4, dust: 0.25 }, strength);
+  weather(base, { rust: 0x86694c, edge: 0.45, low: 0.5, under: 0.4, dust: 0.3 }, strength);
+  weather(box, { rust: 0x745a42, edge: 0.45, low: 0.4, under: 0.4, dust: 0.2 }, strength);
+  weather(gearCase, { rust: 0x826a50, edge: 0.3, low: 0.4, under: 0.4, dust: 0.3 }, strength);
+  weather(motor, { rust: 0x826a50, edge: 0.25, low: 0.25, under: 0.4, dust: 0.35 }, strength);
   const louver = plain(0xb9bfc2, 0.5, 0.6);
   const steel = plain(0xa29e96, 0.5, 0.6);
   const iron = plain(0x5e5850, 0.72, 0.3);
   const coil = plain(0x6a3324, 0.6, 0.1);
   const core = plain(0x4a4a4c, 0.55, 0.5);
-  const brass = plain(0xb08d3c, 0.4, 0.9);
+  const brass = plain(0x9c8a5c, 0.55, 0.7);
   const spring = plain(0x8a8a8c, 0.45, 0.6);
   const gear = plain(0x9a958c, 0.45, 0.65);
   const lining = plain(0x2e2a26, 0.95, 0);
